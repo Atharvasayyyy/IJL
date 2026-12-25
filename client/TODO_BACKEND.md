@@ -56,6 +56,9 @@ mock value and listed here.
 | Masters | Processes: lead time per order type and stage, days/hours, add/remove stages, new order types | In memory, used by New Order. Old backend: settings (processes and order types, in working minutes). Hours are rounded up to whole days on the day-level plan. | `src/components/masters/ProcessesTab.tsx`, `src/mocks/masters.ts` |
 | Masters | Role names "Order Desk" / "Floor Staff" | Display names for the old roles Counter / Workshop. | `src/mocks/masters.ts` (`ROLE_LABEL`) |
 | Masters | Module permissions (View/Create/Edit/Delete per module) | Stored per user but **not enforced**: access still follows the role. **Old backend has fixed roles only.** | `src/components/masters/UsersTab.tsx` |
+| Reports | All 7 reports (KPIs, charts, tables, calendar) | Computed in the browser from the mock orders. Old backend: `settings.reports` + `/desk` orders could feed most of them; no reporting endpoint. | `src/mocks/reports.ts`, `src/pages/ReportsPage.tsx` |
+| Reports | "Stage Late (+Nd)" delay days | Mock 1 day. **Old backend has no per-stage due times.** "Overdue" days are real (due date vs top-bar date). | `src/mocks/reports.ts` |
+| Reports | Export Excel / Export PDF | Excel = CSV download of the table; PDF = browser print → "Save as PDF". No server export. | `src/components/reports/exportCsv.ts`, `src/pages/ReportsPage.tsx` |
 
 ## B. Missing features in the old backend
 

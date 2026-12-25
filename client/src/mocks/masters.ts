@@ -50,8 +50,8 @@ export interface Contact {
 export const CUSTOMERS: Contact[] = [
   { id: "c1", name: "Nasirbhai Mulla", company: "Mulla Ornaments", mobile: "9000000101", city: "Mumbai" },
   { id: "c2", name: "Rajesh Soni", company: "Soni Jewellers", mobile: "9000000102", city: "Surat" },
+  { id: "c4", name: "Kiran Shah", company: "Kiran Jewellers", mobile: "9000000104", city: "Ahmedabad" },
   { id: "c3", name: "Mahesh Zaveri", company: "Zaveri Bullion & Gold", mobile: "9000000103", city: "Mumbai" },
-  { id: "c4", name: "Kiran Jewellers", company: "Kiran Jewellers", mobile: "9000000104", city: "Ahmedabad" },
   { id: "c5", name: "Bhavin Parekh", company: "Parekh Fine Craft", mobile: "9000000105", city: "Rajkot" },
   { id: "c6", name: "Sonal Gold", company: "Sonal Gold", mobile: "9000000106", city: "Pune" },
   { id: "c7", name: "Farhan Shaikh", company: "", mobile: "9000000107", city: "Thane" },

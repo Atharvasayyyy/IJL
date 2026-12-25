@@ -9,10 +9,10 @@ import { NewOrderPage } from "@/pages/NewOrderPage";
 import { JobCardPage } from "@/pages/JobCardPage";
 import { ScanPage } from "@/pages/ScanPage";
 import { MastersPage } from "@/pages/MastersPage";
+import { ReportsPage } from "@/pages/ReportsPage";
 import {
   DeliveriesPage,
   NotFoundPage,
-  ReportsPage,
   SettingsPage,
 } from "@/pages/Placeholders";
 import type { Page } from "@/lib/permissions";

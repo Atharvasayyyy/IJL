@@ -16,9 +16,6 @@ function Placeholder({ title, note }: { title: string; note: string }) {
 export const DeliveriesPage = () => (
   <Placeholder title="Deliveries" note="Waiting for the Deliveries design. Will group /desk orders by promised date." />
 );
-export const ReportsPage = () => (
-  <Placeholder title="Reports" note="Waiting for the Reports design. Will use settings.reports and /desk orders." />
-);
 export const SettingsPage = () => (
   <Placeholder title="Settings" note="Waiting for the Settings design. Processes, order types, calendar and print (saveSettings)." />
 );
