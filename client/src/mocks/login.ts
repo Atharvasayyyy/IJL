@@ -1,6 +1,6 @@
 /**
- * Mock data for the Sign In page (frontend only — no backend calls).
- * TODO: new backend — replace mockSignIn with the real login() from src/api.
+ * Sign In page helpers. Live mode signs in with login() from src/api; mockSignIn is used only
+ * in mock mode (VITE_DATA=mock).
  */
 
 /** Sample order shown in the left panel's "workshop snapshot" card (fictional). */

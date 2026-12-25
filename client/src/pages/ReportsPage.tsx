@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { CalendarDays, CircleAlert, Clock, FileText, Printer, Sheet } from "lucide-react";
+import { OrderLink } from "@/components/orders/OrderLink";
 import { cn } from "@/lib/cn";
 import { formatDmy } from "@/lib/format";
 import { useFilters } from "@/lib/filters";
@@ -15,11 +16,11 @@ import { downloadCsv } from "@/components/reports/exportCsv";
 import {
   RANGED,
   REPORT_IDS,
-  REPORT_TITLE,
   buildReport,
   dueByDay,
   grams,
   reportBadge,
+  reportTitle,
   type Range,
   type ReportId,
   type ReportRow,
@@ -42,13 +43,13 @@ function DelayChip({ row }: { row: ReportRow }) {
       )}
     >
       <Icon className="size-3.5" aria-hidden />
-      {overdue ? "Overdue" : "Stage Late"} (+{row.delayDays}d)
+      {overdue ? "Overdue" : "Stage Late"} (+{row.delayLabel})
     </span>
   );
 }
 
 /**
- * Reports (Stitch design "Reports"). FRONTEND ONLY: computed from the mock orders.
+ * Reports (Stitch design "Reports"). Computed in the browser from the shared order lists.
  * Left: report list. Right: KPIs + bar chart + table, or the Deliveries by Date calendar.
  * TODO: new backend — server-side reports (see src/mocks/reports.ts and TODO_BACKEND.md).
  */
@@ -73,7 +74,7 @@ export function ReportsPage() {
   const badges = useMemo(() => Object.fromEntries(REPORT_IDS.map((r) => [r, reportBadge(r, today, range)])), [today, range, version]);
 
   const select = (r: ReportId) => setParams(r === "delayed" ? {} : { r }, { replace: true });
-  const title = REPORT_TITLE[id];
+  const title = reportTitle(id);
   const ranged = RANGED.includes(id);
   const subtitle = ranged ? `${formatDmy(range.from)} to ${formatDmy(range.to)}` : `As of ${formatDmy(today)}`;
 
@@ -89,7 +90,7 @@ export function ReportsPage() {
       r.stage,
       grams(r.weightMg).toFixed(3),
       formatDmy(r.due),
-      delay ? `${r.status} (+${r.delayDays}d)` : r.status,
+      delay ? `${r.status} (+${r.delayLabel})` : r.status,
     ]);
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     downloadCsv(`ijpl-${slug}-${id === "calendar" ? calDay : today}.csv`, header, data);
@@ -125,7 +126,7 @@ export function ReportsPage() {
                   active ? "bg-primary text-on-primary" : "text-on-surface hover:bg-surface-container-low",
                 )}
               >
-                <span className="text-label-md">{REPORT_TITLE[r]}</span>
+                <span className="text-label-md">{reportTitle(r)}</span>
                 {r === "calendar" ? (
                   <CalendarDays className={cn("size-[18px] shrink-0", active ? "text-on-primary" : "text-on-surface-variant")} aria-hidden />
                 ) : r === "delayed" && badge !== "0" ? (
@@ -211,9 +212,7 @@ export function ReportsPage() {
                       {report.rows.map((r) => (
                         <tr key={r.no} className="hover:bg-surface-container-low">
                           <td className={cn(TD, "font-mono text-mono-md tabular-nums")}>
-                            <Link to={`/orders/${r.no}/job-card`} className="text-on-surface hover:underline">
-                              {r.no}
-                            </Link>
+                            <OrderLink no={r.no} />
                           </td>
                           <td className={cn(TD, "text-body-md font-medium whitespace-nowrap text-on-surface")}>{r.customer}</td>
                           <td className={cn(TD, "text-body-md whitespace-nowrap text-on-surface-variant")}>{r.typeLabel}</td>

@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router";
+
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { OrderLink } from "@/components/orders/OrderLink";
 import { cn } from "@/lib/cn";
 import { formatDmy } from "@/lib/format";
 import { StagePill } from "@/components/ui/StagePill";
@@ -122,9 +123,7 @@ export function DeliveriesByDate({
               {rows.map((r) => (
                 <tr key={r.no} className="hover:bg-surface-container-low">
                   <td className={cn(TD, "font-mono text-mono-md tabular-nums")}>
-                    <Link to={`/orders/${r.no}/job-card`} className="text-on-surface hover:underline">
-                      {r.no}
-                    </Link>
+                    <OrderLink no={r.no} />
                   </td>
                   <td className={cn(TD, "text-body-md font-medium whitespace-nowrap text-on-surface")}>{r.customer}</td>
                   <td className={cn(TD, "text-body-md whitespace-nowrap text-on-surface-variant")}>{r.typeLabel}</td>

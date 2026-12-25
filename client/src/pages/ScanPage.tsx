@@ -1,10 +1,12 @@
 import { useCallback, useRef, useState } from "react";
-import { Link } from "react-router";
 import {
   ArrowRight,
   Camera,
+  PackageOpen,
+  CircleCheck,
   CameraOff,
   ExternalLink,
+  PackageCheck,
   ImageOff,
   ImageUp,
   LoaderCircle,
@@ -17,33 +19,42 @@ import {
 } from "lucide-react";
 import { useSession } from "@/auth/useSession";
 import { StagePill, StatusBadge, useToast } from "@/components/ui";
-import { LIVE } from "@/data/mode";
-import { moveBackLive, moveNextLive } from "@/data/writes";
+import { OrderActionDialog } from "@/components/orders/OrderActionDialog";
+import type { MoveOp, MoveOrderInput } from "@/api";
+import { fullOrder, undoIssue } from "@/data/moves";
+import { useOrderLink } from "@/hooks/useOrderLink";
 import { decodeQrFile, useQrCamera, type CameraState } from "@/hooks/useQrCamera";
 import { cn } from "@/lib/cn";
-import { useFilters } from "@/lib/filters";
-import { formatDmy, formatTouch, formatWeight, type OrderStatus } from "@/lib/format";
+import { formatDmy, formatTouch, formatWeight } from "@/lib/format";
 import type { StageName } from "@/mocks/newOrder";
-import { findScannedOrder, looksLikeOrder, mockMoveStage, nextStage, parseScan, type ScannedOrder } from "@/mocks/scan";
+import {
+  findScannedOrder,
+  looksLikeOrder,
+  nextAction,
+  parseScan,
+  type ScannedOrder,
+} from "@/mocks/scan";
 
 /*
  * Scan QR — Stitch design "Scan QR — IJPL Order Tracking CRM".
- * FRONTEND ONLY: the camera and QR reading are real (jsQR); orders and stage moves are mock
- * (src/mocks/scan.ts). Also works without a camera: type the number, use a USB scanner
- * (it types "JW:JW24001" + Enter into the box), or read a QR from a photo.
+ * The camera and QR reading are real (jsQR). Live mode moves and delivers orders on the server
+ * (src/data/writes.ts); mock mode changes the sample lists (src/mocks/scan.ts). Also works
+ * without a camera: type the number, use a USB scanner (it types "JW:JW24001" + Enter into
+ * the box), or read a QR from a photo.
  */
 
 type Result =
   | { kind: "idle" }
   | { kind: "found"; scan: ScannedOrder }
   | { kind: "missing"; no: string }
+  | { kind: "delivered"; no: string; proof: string }
   | { kind: "foreign"; text: string };
 
 interface Moved {
+  kind: "issue" | "receive";
   no: string;
   from: StageName;
   to: StageName;
-  status: OrderStatus;
 }
 
 /** A QR that stays in view is shown again only after leaving the frame this long. */
@@ -79,7 +90,7 @@ const CAMERA_HELP: Record<Exclude<CameraState, "active" | "starting">, string> =
 
 export function ScanPage() {
   const { can } = useSession();
-  const { day } = useFilters();
+  const { open: openOrder } = useOrderLink();
   const [result, setResult] = useState<Result>({ kind: "idle" });
   const [lastScan, setLastScan] = useState<string | null>(null);
   const [moved, setMoved] = useState<Moved | null>(null);
@@ -100,7 +111,7 @@ export function ScanPage() {
     const no = parseScan(text);
     setLastScan(no);
     navigator.vibrate?.(40);
-    // TODO: new backend — look the order up in /desk (useOrders) instead of the mock list.
+    // ORDERS holds the open orders (live mode: from /desk).
     const scan = findScannedOrder(no);
     setResult(scan ? { kind: "found", scan } : { kind: "missing", no });
   }, []);
@@ -146,8 +157,11 @@ export function ScanPage() {
   };
 
   const scan = result.kind === "found" ? result.scan : null;
-  const next = scan ? nextStage(scan) : null;
-  const canMove = can("move");
+  const action = scan ? nextAction(scan) : null;
+  // Deliver needs Admin/Counter; issue and receive need any role that can move orders.
+  const allowed = action?.kind === "deliver" ? can("deliver") : can("move");
+  const notAllowed = action?.kind === "deliver" ? "Ready to collect. Only Admin or Counter users can mark it delivered." : "Only Admin, Counter or Workshop users can move orders.";
+  const [dialog, setDialog] = useState<MoveOp | null>(null);
 
   /** Re-read the order after a change (a fresh object, so React re-renders). */
   const refresh = (no: string) => {
@@ -155,39 +169,38 @@ export function ScanPage() {
     setResult(fresh ? { kind: "found", scan: { ...fresh, order: { ...fresh.order } } } : { kind: "missing", no });
   };
 
-  const move = async () => {
-    if (!scan || !next || busy) return;
-    const before = { stage: scan.order.stage, status: scan.order.status };
-    if (LIVE) {
-      // Backend: orders.move "issue" + "receive" (needs the order's current rev).
-      setBusy(true);
-      try {
-        await moveNextLive(scan.order.no);
-      } catch (e) {
-        toast.error(e);
-        return;
-      } finally {
-        setBusy(false);
-      }
-    } else mockMoveStage(scan.order.no, next, day);
-    setMoved({ no: scan.order.no, from: before.stage, to: next, status: before.status });
-    refresh(scan.order.no);
+  /** The one next step opens the same modal as the Order Detail drawer. */
+  const openDialog = () => {
+    if (!scan || !action) return;
+    if (action.kind === "issue" || action.kind === "receive" || action.kind === "deliver") setDialog(action.kind);
   };
 
+  const afterMove = (op: MoveOp, input: MoveOrderInput) => {
+    if (!scan || !action) return;
+    if (op === "deliver") {
+      setMoved(null);
+      return setResult({ kind: "delivered", no: input.no, proof: input.reason ?? "" });
+    }
+    setMoved(
+      action.kind === "issue"
+        ? { kind: "issue", no: input.no, from: action.from, to: action.to }
+        : { kind: "receive", no: input.no, from: scan.order.stage, to: scan.order.stage },
+    );
+    refresh(input.no);
+  };
+
+  /** Undo an Issue: back to the stage it left (receive + rework + receive). */
   const undo = async () => {
-    if (!moved || !scan || busy) return;
-    if (LIVE) {
-      // Backend: "rework" back to the previous stage, then "receive" it there.
-      setBusy(true);
-      try {
-        await moveBackLive(moved.no, moved.from);
-      } catch (e) {
-        toast.error(e);
-        return;
-      } finally {
-        setBusy(false);
-      }
-    } else mockMoveStage(moved.no, moved.from, day, moved.status);
+    if (!moved || moved.kind !== "issue" || !scan || busy) return;
+    setBusy(true);
+    try {
+      await undoIssue(moved.no, moved.from);
+    } catch (e) {
+      toast.error(e);
+      return;
+    } finally {
+      setBusy(false);
+    }
     setMoved(null);
     refresh(moved.no);
   };
@@ -198,7 +211,7 @@ export function ScanPage() {
         <div className="flex flex-col gap-gutter-xs">
           <h1 className="text-headline-lg-mobile text-on-surface sm:text-headline-lg">Scan Job Card QR</h1>
           <p className="text-body-md text-on-surface-variant">
-            Hold an A5 job card QR code inside the gold frame to inspect the order and advance its stage.
+            Hold an A5 job card QR code inside the gold frame to inspect the order, then issue or receive it.
           </p>
         </div>
         <CameraChip state={camera.state} />
@@ -335,6 +348,16 @@ export function ScanPage() {
             </div>
           )}
 
+          {result.kind === "delivered" && (
+            <div role="status" className="flex min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center">
+              <CircleCheck className="size-12 text-success-text" aria-hidden />
+              <p className="text-title-md text-on-surface">
+                Order <span className="font-mono">{result.no}</span> delivered
+              </p>
+              <p className="max-w-xs text-body-md break-words text-on-surface-variant">Proof: {result.proof}</p>
+            </div>
+          )}
+
           {result.kind === "foreign" && (
             <div className="flex min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center">
               <SearchX className="size-12 text-warning" aria-hidden />
@@ -379,7 +402,7 @@ export function ScanPage() {
 
               <div className="grid grid-cols-2 gap-gutter-md rounded-lg border border-outline-variant bg-surface-container-low p-gutter-md">
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="text-label-sm text-on-surface-variant">Current Stage</span>
+                  <span className="text-label-sm text-on-surface-variant">{scan.inTransit ? "In Transit To" : "Current Stage"}</span>
                   <div>
                     <StagePill stage={scan.order.stage} />
                   </div>
@@ -393,51 +416,74 @@ export function ScanPage() {
               {moved && moved.no === scan.order.no && (
                 <div role="status" className="flex items-center justify-center gap-gutter-sm rounded-lg bg-success-container p-gutter-sm text-center text-label-md text-on-success-container">
                   <span>
-                    Order {moved.no} moved to {moved.to} stage.
+                    {moved.kind === "issue" ? `Order ${moved.no} issued to ${moved.to}.` : `Order ${moved.no} received at ${moved.to}.`}
                   </span>
-                  <button type="button" onClick={undo} className="inline-flex items-center gap-1 font-semibold underline-offset-2 hover:underline">
-                    <Undo2 className="size-3.5" aria-hidden /> Undo
-                  </button>
+                  {/* Undo sends it back with "rework", which only Workshop and Admin may log. */}
+                  {moved.kind === "issue" && can("rework") && (
+                    <button type="button" onClick={undo} disabled={busy} className="inline-flex items-center gap-1 font-semibold underline-offset-2 hover:underline disabled:opacity-60">
+                      <Undo2 className="size-3.5" aria-hidden /> Undo
+                    </button>
+                  )}
                 </div>
               )}
 
               <div className="flex flex-col gap-gutter-md pt-gutter-xs">
-                {next ? (
+                {action?.kind === "issue" || action?.kind === "receive" || action?.kind === "deliver" ? (
                   <button
                     type="button"
-                    onClick={move}
-                    disabled={!canMove || busy}
+                    onClick={openDialog}
+                    disabled={!allowed || busy}
                     aria-busy={busy}
-                    title={canMove ? undefined : "Your role can't move orders"}
+                    title={allowed ? undefined : notAllowed}
                     className="inline-flex h-12 w-full items-center justify-center gap-gutter-xs rounded-lg bg-accent px-gutter-lg text-on-accent shadow-sm transition-colors duration-100 hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    <span className="text-label-lg">
-                      Move to Next Stage ({scan.order.stage} → {next})
-                    </span>
-                    <ArrowRight className="size-5" aria-hidden />
+                    {action.kind === "issue" ? (
+                      <>
+                        <span className="text-label-lg">
+                          Issue to {action.to} ({action.from} → {action.to})
+                        </span>
+                        <ArrowRight className="size-5" aria-hidden />
+                      </>
+                    ) : action.kind === "receive" ? (
+                      <>
+                        <PackageOpen className="size-5" aria-hidden />
+                        <span className="text-label-lg">Receive at {action.at}</span>
+                      </>
+                    ) : (
+                      <>
+                        <PackageCheck className="size-5" aria-hidden />
+                        <span className="text-label-lg">Mark Delivered</span>
+                      </>
+                    )}
                   </button>
+                ) : action?.kind === "hold" ? (
+                  <p className="rounded-lg border border-warning bg-warning-container p-gutter-sm text-center text-label-md text-on-warning-container">
+                    On hold: {action.reason}. Resume the order before moving it.
+                  </p>
                 ) : (
-                  <p className="rounded-lg border border-accent bg-accent-container p-gutter-sm text-center text-label-md text-on-accent-container">
-                    At the last stage. Ready to collect.
+                  <p className="rounded-lg border border-outline-variant bg-surface-container-low p-gutter-sm text-center text-label-md text-on-surface-variant">
+                    No next stage for this order.
                   </p>
                 )}
-                {!canMove && next && <p className="text-center text-label-sm text-on-surface-variant">Only Admin, Counter or Workshop users can move orders.</p>}
+                {!allowed && action && action.kind !== "hold" && action.kind !== "none" && <p className="text-center text-label-sm text-on-surface-variant">{notAllowed}</p>}
 
                 <div className="flex justify-center">
-                  {/* TODO: point to /orders/:no once the Order detail design is built. */}
-                  <Link
-                    to={`/orders/${scan.order.no}/job-card`}
+                  <button
+                    type="button"
+                    onClick={() => openOrder(scan.order.no)}
                     className="inline-flex items-center justify-center gap-gutter-xs py-gutter-xs text-label-md text-primary hover:underline"
                   >
-                    <span>View Full Order</span>
+                    <span>View full order</span>
                     <ExternalLink className="size-4" aria-hidden />
-                  </Link>
+                  </button>
                 </div>
               </div>
             </>
           )}
         </section>
       </div>
+
+      <OrderActionDialog order={scan && dialog ? fullOrder(scan.order.no) : null} op={dialog} onClose={() => setDialog(null)} onDone={afterMove} />
 
       {camera.state === "active" && (
         <p className="flex items-center gap-gutter-xs text-label-sm text-on-surface-variant">

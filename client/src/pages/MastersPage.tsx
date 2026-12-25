@@ -2,6 +2,7 @@ import { useRef, type KeyboardEvent } from "react";
 import { Navigate, useNavigate, useParams } from "react-router";
 import { ContactsTab } from "@/components/masters/ContactsTab";
 import { ItemsTab } from "@/components/masters/ItemsTab";
+import { OrderTypesTab } from "@/components/masters/OrderTypesTab";
 import { ProcessesTab } from "@/components/masters/ProcessesTab";
 import { UsersTab } from "@/components/masters/UsersTab";
 import { cn } from "@/lib/cn";
@@ -17,6 +18,7 @@ const TABS = [
   { id: "items", label: "Items" },
   { id: "karigars", label: "Karigars" },
   { id: "processes", label: "Processes" },
+  { id: "order-types", label: "Order Types" },
   { id: "users", label: "Users" },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
@@ -43,14 +45,14 @@ export function MastersPage() {
       <div className="flex flex-wrap items-end justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <h1 className="text-headline-lg-mobile text-on-surface sm:text-headline-lg">Masters</h1>
-          <p className="text-body-md text-on-surface-variant">Manage customers, jewellery items, karigars, process lead times, and user permissions.</p>
+          <p className="text-body-md text-on-surface-variant">Manage customers, jewellery items, karigars, stages, order types and user permissions.</p>
         </div>
 
         <div className="max-w-full overflow-x-auto">
           <div
             role="tablist"
             aria-label="Masters sections"
-            className="inline-flex gap-gutter-xs rounded-xl sm:inline-grid sm:grid-cols-5 border border-outline-variant bg-surface p-gutter-xs shadow-[0_2px_10px_rgba(30,42,68,0.04)]"
+            className="inline-flex gap-gutter-xs rounded-xl sm:inline-grid sm:grid-cols-6 border border-outline-variant bg-surface p-gutter-xs shadow-[0_2px_10px_rgba(30,42,68,0.04)]"
           >
             {TABS.map((t, i) => {
               const active = t.id === current;
@@ -86,6 +88,7 @@ export function MastersPage() {
         {current === "items" && <ItemsTab />}
         {current === "karigars" && <ContactsTab key="k" kind="Karigar" list={KARIGARS} />}
         {current === "processes" && <ProcessesTab />}
+        {current === "order-types" && <OrderTypesTab />}
         {current === "users" && <UsersTab />}
       </section>
     </div>

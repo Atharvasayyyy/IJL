@@ -11,7 +11,7 @@ export function RoleSwitcher({ className }: { className?: string }) {
     <label className={className}>
       <span className="sr-only">Preview as role</span>
       <div className="flex items-center gap-2">
-        <Eye className="hidden size-4 text-gold-600 sm:block" aria-hidden />
+        <Eye className="size-[18px] text-accent" aria-hidden />
         <Select
           aria-label="Preview as role"
           value={role}

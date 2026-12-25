@@ -1,6 +1,6 @@
 /**
- * Mock signed-in user and workshop for the frontend-only build.
- * TODO: new backend — replace with the real session (old backend: desk.me from GET /desk).
+ * Signed-in user and workshop. Mock mode uses the sample user below; live mode overwrites it
+ * with desk.me from GET /desk (src/data/fromDesk.ts).
  */
 import type { Role } from "@/api";
 

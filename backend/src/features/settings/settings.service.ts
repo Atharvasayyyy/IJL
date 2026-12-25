@@ -7,8 +7,8 @@ import type { Db } from "../../shared/database.ts";
 import { initialSettings } from "./settings.defaults.ts";
 import { settingsSchema } from "./settings.schema.ts";
 
-export async function createSettingsTables(db: Db) {
-  await db.exec("CREATE TABLE IF NOT EXISTS config (id INTEGER PRIMARY KEY, body TEXT NOT NULL, version INTEGER NOT NULL);");
+/** Adds the default settings row when the table is empty (the table comes from the migrations). */
+export async function ensureDefaultSettings(db: Db) {
   await db.run("insert into config values(1,?,1) on conflict (id) do nothing", [JSON.stringify(initialSettings())]);
 }
 

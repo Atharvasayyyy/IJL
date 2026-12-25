@@ -18,10 +18,10 @@ export function ProcessStatus() {
         </span>
       </div>
 
-      {/* Phones/tablets: a grid of cards. Wide screens: one row with arrows, as in the design. */}
-      <div className="grid grid-cols-2 items-center gap-gutter-sm sm:grid-cols-3 xl:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr_auto_1fr]">
+      {/* Phones/tablets: a grid of cards. Wide screens: one row with arrows, however many stages there are. */}
+      <div className="grid grid-cols-2 items-center gap-gutter-sm sm:grid-cols-3 xl:flex">
         {STAGES.map((s, i) => {
-          const Icon = ICONS[s.id] ?? PenTool;
+          const Icon = ICONS[s.label.toLowerCase()] ?? PenTool;
           return (
             <Fragment key={s.id}>
               {i > 0 && <ArrowRight className="hidden size-[22px] text-accent xl:block" aria-hidden />}
@@ -29,7 +29,7 @@ export function ProcessStatus() {
                 to={`/orders?stage=${s.id}`}
                 aria-label={`${s.label}: ${s.inProcess} in process, ${s.delayed} delayed`}
                 className={cn(
-                  "flex h-full flex-col gap-gutter-md rounded-xl bg-surface p-gutter-lg shadow-[0_2px_10px_rgba(30,42,68,0.06)]",
+                  "flex h-full flex-col gap-gutter-md rounded-xl bg-surface p-gutter-lg xl:min-w-0 xl:flex-1 shadow-[0_2px_10px_rgba(30,42,68,0.06)]",
                   "transition-colors duration-100 hover:bg-surface-container-low focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
                 )}
               >

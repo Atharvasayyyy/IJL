@@ -2,9 +2,12 @@ import { useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { Calendar, Menu, Plus, Printer, ScanQrCode, Search } from "lucide-react";
 import { useSession } from "@/auth/useSession";
+import { RoleSwitcher } from "@/auth/RoleSwitcher";
+import { LIVE } from "@/data/mode";
 import { useFilters } from "@/lib/filters";
 import { formatDmy } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { DateFilter } from "./DateFilter";
 import { UserMenu } from "./UserMenu";
 
 /* Top bar — Stitch design "Dashboard". */
@@ -70,6 +73,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           />
         </form>
         <DayPicker />
+        <DateFilter />
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-gutter-sm sm:ml-0 sm:gap-gutter-md">
@@ -102,6 +106,8 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         <button type="button" onClick={() => window.print()} aria-label="Print report" title="Print" className={cn(outlineBtn.replace("inline-flex ", ""), "hidden w-11 sm:inline-flex")}>
           <Printer className="size-5" aria-hidden />
         </button>
+        {/* Demo backend only (it hides itself otherwise). Needs /desk, so not in mock mode. */}
+        {LIVE && <RoleSwitcher className="hidden md:block" />}
         <div className="hidden h-7 w-px bg-outline-variant sm:block" aria-hidden />
         <UserMenu />
       </div>

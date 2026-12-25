@@ -2,8 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { CalendarDays, X } from "lucide-react";
 import { Button, FormField, Input, Select } from "@/components/ui";
 import { useFilters, type DateRange } from "@/lib/filters";
+import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/format";
 
+/**
+ * Top-bar date-range filter. Used by the Orders list (promised or order date) and the
+ * Dashboard's "Total Grams (New Orders)" card (always the order date).
+ */
 export function DateFilter() {
   const { range, setRange } = useFilters();
   const [open, setOpen] = useState(false);
@@ -27,15 +32,20 @@ export function DateFilter() {
 
   return (
     <div className="relative" ref={box}>
-      <Button
-        variant="secondary"
-        icon={<CalendarDays className="size-4" />}
+      <button
+        type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className={active ? "border-gold-500 text-gold-700" : undefined}
+        aria-label={`Date range filter: ${label}`}
+        title="Date range filter"
+        className={cn(
+          "inline-flex h-11 shrink-0 items-center justify-center gap-gutter-xs rounded-lg border bg-surface px-gutter-md text-on-surface transition-colors duration-100 hover:bg-surface-container-low focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none",
+          active ? "border-accent text-on-accent-container" : "border-outline-variant",
+        )}
       >
-        <span className="hidden md:inline">{label}</span>
-      </Button>
+        <CalendarDays className="size-[18px] text-on-surface-variant" aria-hidden />
+        <span className="hidden text-label-md whitespace-nowrap tabular-nums xl:inline">{label}</span>
+      </button>
       {active && (
         <button
           type="button"

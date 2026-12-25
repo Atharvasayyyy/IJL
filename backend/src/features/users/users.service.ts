@@ -8,11 +8,6 @@ import type { Db } from "../../shared/database.ts";
 import { mobile } from "../../shared/validation.ts";
 import { accountInput, type User } from "./users.schema.ts";
 
-export async function createUserTables(db: Db) {
-  await db.exec(`CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT, mobile TEXT UNIQUE, role TEXT, active INTEGER, digest TEXT NOT NULL);
- ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions TEXT NOT NULL DEFAULT '';`);
-}
-
 function hash(pass: string, salt = randomBytes(16).toString("hex")) {
   return salt + ":" + scryptSync(pass, salt, 64).toString("hex");
 }

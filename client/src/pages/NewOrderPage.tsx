@@ -9,24 +9,44 @@ import { Modal, useToast } from "@/components/ui";
 import { CustomerField, type Customer } from "@/components/new-order/CustomerField";
 import { PhotoUpload, type Photo } from "@/components/new-order/PhotoUpload";
 import { ProcessTimeline } from "@/components/new-order/ProcessTimeline";
+import { RiskCheck } from "@/components/new-order/RiskCheck";
 import { Segmented } from "@/components/new-order/Segmented";
 import { FieldError, Required, fieldClass, labelClass } from "@/components/new-order/styles";
 import { cn } from "@/lib/cn";
 import { useFilters } from "@/lib/filters";
 import { formatClock, formatDmy } from "@/lib/format";
-import { planStages } from "@/lib/workdays";
-import { CUSTOMERS, GOLD_COLOURS, ITEMS, ORDER_TYPES, SHOP_CALENDAR, mockBookOrder, nextOrderNo, routeOf, stageDays } from "@/mocks/newOrder";
+import { planStages, type PlannedStage } from "@/lib/workdays";
+import {
+  CUSTOMERS,
+  GOLD_COLOURS,
+  ITEMS,
+  ORDER_TYPES,
+  SHOP_CALENDAR,
+  mockBookOrder,
+  nextOrderNo,
+  pastOrdersFor,
+  stageDays,
+} from "@/mocks/newOrder";
 import { useMastersVersion } from "@/mocks/masters";
-import { MOCK_USER } from "@/mocks/session";
+import { dayMinutes } from "@/mocks/settings";
+import { MOCK_NOW, MOCK_USER } from "@/mocks/session";
 import { LIVE } from "@/data/mode";
+import { liveDesk } from "@/data/fromDesk";
 import { bookLive } from "@/data/writes";
+import { useEstimate, usePlan } from "@/hooks/useBooking";
 
 /*
  * New Order — Stitch design "New Order — IJPL Order Tracking CRM".
- * FRONTEND ONLY: saves into the mock order list (src/mocks/newOrder.ts). No backend calls.
- * Field rules follow the old backend (src/workshop.ts `input`), so the form will not need
- * to change when bookOrder() is connected.
+ * Live mode: stage dates and the automatic delivery date come from POST /plan, the risk check
+ * from POST /estimate, and Save books with orders.book. Mock mode plans by day in the browser
+ * and saves into the sample list (src/mocks/newOrder.ts). Field rules follow the backend.
  */
+
+/** Rupees with up to 2 decimals, commas allowed ("" = none). */
+const rupees = z
+  .string()
+  .trim()
+  .refine((v) => v === "" || /^\d{1,8}(\.\d{1,2})?$/.test(v.replace(/,/g, "")), "Enter an amount like 15000 or 15000.50");
 
 /** Indian mobile: strip spaces/()+- and a leading 91, then exactly 10 digits (old backend rule). */
 const normalizeMobile = (x: string) => x.trim().replace(/[\s()+-]/g, "").replace(/^91(?=\d{10}$)/, "");
@@ -44,10 +64,11 @@ const schema = z
       .string()
       .min(1, "Enter the mobile number")
       .refine((v) => /^\d{10}$/.test(normalizeMobile(v)), "Enter a 10-digit mobile number"),
-    advance: z
-      .string()
-      .trim()
-      .refine((v) => v === "" || /^\d{1,8}(\.\d{1,2})?$/.test(v.replace(/,/g, "")), "Enter an amount like 15000 or 15000.50"),
+    advance: rupees,
+    charges: rupees,
+    notes: z.string().trim().max(400, "Keep the notes under 400 characters"),
+    /** Original order number of a repeat ("" = not linked) */
+    repeat: z.string(),
     touch: z
       .string()
       .trim()
@@ -62,15 +83,25 @@ const schema = z
       .refine((v) => Number(v) > 0, "Weight must be more than 0"),
     metal: z.custom<Metal>((v) => typeof v === "string"),
     owner: z.enum(["Customer", "IJPL"], { message: "Choose whose metal it is" }),
-    photo: z.custom<Photo | null>((p) => p === null || typeof p === "object").refine((p) => p !== null, "Add a design photo"),
+    photo: z.custom<Photo | null>((p) => p === null || typeof p === "object"),
   })
   .superRefine((v, ctx) => {
     if (v.kind === "Repeat" && !v.reason)
       ctx.addIssue({ code: "custom", path: ["reason"], message: "Record why this work is repeated" });
+    // A repeat linked to its original order reuses the original's photo.
+    if (!v.photo && !(v.kind === "Repeat" && v.repeat))
+      ctx.addIssue({ code: "custom", path: ["photo"], message: "Add a design photo" });
   });
 
 type FormIn = z.input<typeof schema>;
 type Form = z.output<typeof schema>;
+
+/** Working minutes as "6 h", "2 days" or "1.5 days" (`dayMins` = one shop day). */
+function workTime(mins: number, dayMins: number) {
+  if (mins < dayMins) return `${Math.round((mins / 60) * 10) / 10} h`;
+  const d = Math.round((mins / dayMins) * 10) / 10;
+  return `${d} ${d === 1 ? "day" : "days"}`;
+}
 
 /** Current IST time "HH:mm" (the old backend stores IST). */
 const istClock = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(11, 16);
@@ -120,6 +151,9 @@ export function NewOrderPage() {
       customerName: "",
       mobile: "",
       advance: "",
+      charges: "",
+      notes: "",
+      repeat: "",
       touch: "",
       weight: "",
       metal: "Yellow gold",
@@ -136,6 +170,9 @@ export function NewOrderPage() {
   const photo = watch("photo");
   const customerName = watch("customerName");
   const mobile = watch("mobile");
+  const repeat = watch("repeat");
+  const touch = watch("touch");
+  const weight = watch("weight");
   const type = ORDER_TYPES.find((t) => t.id === typeId) ?? ORDER_TYPES[0]!;
 
   // Order type side effects: Item only for wholesale; silver types use "Silver".
@@ -146,16 +183,47 @@ export function NewOrderPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typeId]);
 
-  // TODO: new backend — getPlan(type) returns the route and the automatic promise.
   const mastersVersion = useMastersVersion(); // re-plan when lead times change in Masters
-  const route = routeOf(type);
-  const stages = useMemo(
-    () => planStages(day, route.map((s) => ({ stage: s, days: stageDays(type.durations[s]!) })), SHOP_CALENDAR),
+  // Mock mode: plan by whole days in the browser.
+  const browserStages = useMemo(
+    () => planStages(day, type.route.map((s) => ({ stage: s.label, days: stageDays(s.mins) })), SHOP_CALENDAR),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [day, type, mastersVersion],
   );
-  const calculated = stages.at(-1)!.end;
+  // Live mode: the server's plan (working minutes, shop hours, holidays), starting now.
+  const plan = usePlan(type.id, liveDesk?.version);
+  const serverPlan = LIVE && plan.data?.type === type.id ? plan.data : undefined;
+  const dayMins = dayMinutes();
+  const stages: PlannedStage[] = serverPlan
+    ? serverPlan.steps.map((st, i) => ({
+        stage: st.label,
+        days: st.mins / dayMins,
+        start: i ? serverPlan.steps[i - 1]!.planned : MOCK_NOW,
+        end: st.planned,
+        label: workTime(st.mins, dayMins),
+      }))
+    : browserStages;
+  const totalMins = serverPlan?.steps.reduce((t, st) => t + st.mins, 0) ?? 0;
+  const calculated = serverPlan ? serverPlan.due.slice(0, 10) : browserStages.at(-1)!.end;
   const delivery = due || calculated;
+  /** A delivery date typed by hand (sent to the server); "" = automatic. */
+  const manualDue = due && due !== calculated ? due : "";
+  const closeHour = String(liveDesk?.settings.calendar.close ?? 21).padStart(2, "0");
+
+  // Risk check (/estimate) once purity and weight are valid.
+  const ready = /^\d{1,3}(\.\d{1,2})?$/.test(touch.trim()) && Number(touch) > 0 && Number(touch) <= 100 && /^\d{1,6}(\.\d{1,3})?$/.test(weight.trim()) && Number(weight) > 0;
+  const estimate = useEstimate(
+    ready
+      ? { type: type.id, kind, touch: touch.trim(), weight: weight.trim(), metal, ...(manualDue ? { due: `${manualDue}T${closeHour}:00` } : {}) }
+      : null,
+  );
+
+  // Repeat orders can link to an earlier order of the same customer (same mobile).
+  const pastOrders = useMemo(() => pastOrdersFor(normalizeMobile(mobile)), [mobile, mastersVersion]);
+  const linked = pastOrders.find((o) => o.no === repeat);
+  useEffect(() => {
+    if (repeat && (kind !== "Repeat" || !linked)) setValue("repeat", "");
+  }, [repeat, kind, linked, setValue]);
 
   const customerStatus = useMemo((): "existing" | "new" | "" => {
     const name = customerName.trim().toLowerCase();
@@ -194,8 +262,12 @@ export function NewOrderPage() {
           metal: v.metal,
           owner: v.owner,
           item: type.wholesale ? v.item : "",
-          due: delivery,
-          photo: v.photo!.dataUrl,
+          due: manualDue,
+          charges: v.charges,
+          notes: v.notes,
+          repeat: v.kind === "Repeat" ? v.repeat : "",
+          // No new photo on a linked repeat: the server reuses the original's photo.
+          photo: v.photo?.dataUrl ?? "",
         });
       } catch (e) {
         toast.error(e);
@@ -205,7 +277,8 @@ export function NewOrderPage() {
       customer: v.customerName,
       item: itemLabel ?? type.label,
       touch: Math.round(Number(v.touch) * 100),
-      stage: route[0]!,
+      stage: type.route[0]!.label,
+      stageId: type.route[0]!.id,
       due: delivery,
     }, {
       typeId: type.id,
@@ -216,11 +289,14 @@ export function NewOrderPage() {
       touch: Math.round(Number(v.touch) * 100),
       weightMg: Math.round(Number(v.weight) * 1000),
       metal: v.metal,
-      charges: null, // TODO: new backend — the design has no Charges field on New Order
+      charges: v.charges ? Math.round(Number(v.charges.replace(/,/g, "")) * 100) : null,
       advance: v.advance ? Math.round(Number(v.advance.replace(/,/g, "")) * 100) : null,
       due: delivery,
       staff: MOCK_USER.name.split(" ")[0]!,
-      photo: v.photo?.dataUrl ?? null,
+      photo: v.photo?.dataUrl ?? linked?.photo ?? null,
+      notes: v.notes,
+      repeat: v.kind === "Repeat" ? v.repeat : "",
+      reason: v.reason,
     });
 
     toast.success(`Order ${no} saved · delivery ${formatDmy(delivery)}`);
@@ -339,7 +415,11 @@ export function NewOrderPage() {
                 <FieldError id="delivery-note" message={errors.due.message} />
               ) : (
                 <span id="delivery-note" className="text-label-sm text-on-surface-variant">
-                  {due && due !== calculated ? `Manual date · calculated is ${formatDmy(calculated)}` : "Calculated from process days"}
+                  {manualDue
+                    ? `Manual date · calculated is ${formatDmy(calculated)}`
+                    : serverPlan
+                      ? "Calculated by the server from shop hours"
+                      : "Calculated from process days"}
                 </span>
               )}
             </div>
@@ -373,6 +453,23 @@ export function NewOrderPage() {
                 {...register("reason")}
               />
               <FieldError id="repeat-reason-error" message={errors.reason?.message} />
+
+              <label htmlFor="repeat-of" className={cn(labelClass, "mt-gutter-sm")}>
+                Original Order
+              </label>
+              <select id="repeat-of" className={fieldClass} disabled={!pastOrders.length} aria-describedby="repeat-of-note" {...register("repeat")}>
+                <option value="">{pastOrders.length ? "Not linked" : "No earlier orders for this mobile"}</option>
+                {pastOrders.map((o) => (
+                  <option key={o.no} value={o.no}>
+                    {o.no} · {o.item} · {formatDmy(o.placedAt)}
+                  </option>
+                ))}
+              </select>
+              <span id="repeat-of-note" className="text-label-sm text-on-surface-variant">
+                {linked
+                  ? `Linked to ${linked.no}: its design photo is reused unless you add a new one.`
+                  : "Enter the customer's mobile below to list their earlier orders."}
+              </span>
             </div>
           )}
 
@@ -451,6 +548,23 @@ export function NewOrderPage() {
               />
               <FieldError id="advance-error" message={errors.advance?.message} />
             </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="charges-amount" className={labelClass}>
+                Charges (₹)
+              </label>
+              <input
+                id="charges-amount"
+                type="text"
+                inputMode="decimal"
+                placeholder="0.00"
+                aria-invalid={!!errors.charges}
+                aria-describedby={errors.charges ? "charges-error" : undefined}
+                className={cn(fieldClass, "tabular-nums")}
+                {...register("charges")}
+              />
+              <FieldError id="charges-error" message={errors.charges?.message} />
+            </div>
           </div>
 
           {/* Section 3: metal & weight */}
@@ -523,12 +637,38 @@ export function NewOrderPage() {
             </div>
           </div>
 
+          {/* Notes */}
+          <div className="flex flex-col gap-gutter-xs border-t border-outline-variant pt-gutter-lg">
+            <label htmlFor="order-notes" className={labelClass}>
+              Notes
+            </label>
+            <textarea
+              id="order-notes"
+              rows={3}
+              maxLength={400}
+              placeholder="e.g. Engrave initials inside the band"
+              aria-invalid={!!errors.notes}
+              aria-describedby={errors.notes ? "notes-error" : undefined}
+              className={cn(fieldClass, "h-auto py-gutter-sm")}
+              {...register("notes")}
+            />
+            <FieldError id="notes-error" message={errors.notes?.message} />
+          </div>
+
           {/* Section 4: design photo */}
           <div className="flex flex-col gap-gutter-sm border-t border-outline-variant pt-gutter-lg">
             <span className={labelClass}>
               Design Photo
-              <Required />
+              {!linked && <Required />}
             </span>
+            {linked && !photo && (
+              <div className="flex items-center gap-gutter-md rounded-lg border border-accent/40 bg-accent-container/40 p-gutter-sm">
+                {linked.photo ? (
+                  <img src={linked.photo} alt={`Design photo of ${linked.no}`} className="size-16 shrink-0 rounded-lg border border-outline-variant object-cover" />
+                ) : null}
+                <span className="text-label-md text-on-surface">Reusing the design photo of {linked.no}. Add a photo below only if the design changed.</span>
+              </div>
+            )}
             <PhotoUpload
               value={photo}
               onChange={(p) => setValue("photo", p, { shouldDirty: true, shouldValidate: true })}
@@ -567,8 +707,15 @@ export function NewOrderPage() {
           </div>
         </div>
 
-        <div className="xl:col-span-4">
-          <ProcessTimeline typeLabel={type.label} stages={stages} delivery={calculated} />
+        <div className="flex flex-col gap-gutter-lg xl:col-span-4">
+          <ProcessTimeline
+            typeLabel={type.label}
+            stages={stages}
+            delivery={calculated}
+            totalLabel={serverPlan ? `${workTime(totalMins, dayMins)} total` : undefined}
+            loading={LIVE && !serverPlan && plan.isFetching}
+          />
+          {LIVE && <RiskCheck estimate={estimate.data} loading={estimate.isFetching} error={estimate.error} ready={ready} />}
         </div>
       </form>
 

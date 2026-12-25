@@ -39,7 +39,7 @@ export function CustomerField({
   const [active, setActive] = useState(0);
 
   const q = value.trim().toLowerCase();
-  // TODO: new backend — customers from the directory (old backend: /desk people, kind "Customer").
+  // CUSTOMERS = the customer master (live mode: /desk people of kind "Customer").
   const matches = q ? CUSTOMERS.filter((c) => c.name.toLowerCase().includes(q) || c.mobile.includes(q)).slice(0, 6) : [];
   const exact = matches.length === 1 && matches[0]!.name.toLowerCase() === q;
   const show = open && matches.length > 0 && !exact;

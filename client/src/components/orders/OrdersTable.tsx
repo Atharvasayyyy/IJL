@@ -1,15 +1,19 @@
-import { useNavigate } from "react-router";
 import { ChevronRight } from "lucide-react";
 import { photoUrl, type Order } from "@/api";
 import { EmptyState, StagePill, StatusBadge, Table, type Column } from "@/components/ui";
 import { useSettings } from "@/hooks/useDesk";
+import { useOrderLink } from "@/hooks/useOrderLink";
+import { useMastersVersion } from "@/mocks/masters";
 import { artisanName, formatDate, formatTime, formatTouch, formatWeight } from "@/lib/format";
 import { cn } from "@/lib/cn";
+import { currentStageId, currentStageName } from "@/lib/orders";
 
 export function OrdersTable({ orders, emptyText = "No orders match these filters." }: { orders: Order[]; emptyText?: string }) {
-  const navigate = useNavigate();
+  const { open } = useOrderLink();
+  useMastersVersion(); // stage names follow the settings after each /desk load
   const settings = useSettings();
-  const stageIndex = (label: string) => settings?.processes.findIndex((p) => p.label === label) ?? 0;
+  // Colour by the stage id's position in the stage master (renaming keeps the colour).
+  const stageIndex = (o: Order) => settings?.processes.findIndex((p) => p.id === currentStageId(o)) ?? 0;
 
   const columns: Column<Order>[] = [
     {
@@ -40,7 +44,7 @@ export function OrdersTable({ orders, emptyText = "No orders match these filters
       header: "Stage",
       cell: (o) => (
         <div className="space-y-1">
-          <StagePill stage={o.stage} index={stageIndex(o.stage)} />
+          <StagePill stage={currentStageName(o)} index={stageIndex(o)} />
           <div className="text-xs text-slate-500">
             {o.sent ? "In transit" : artisanName(o.visits.at(-1)?.artisan ?? "") || o.handler}
           </div>
@@ -77,7 +81,7 @@ export function OrdersTable({ orders, emptyText = "No orders match these filters
       columns={columns}
       rows={orders}
       rowKey={(o) => o.no}
-      onRowClick={(o) => navigate("/orders/" + o.no)}
+      onRowClick={(o) => open(o.no)}
       empty={<EmptyState title="No orders" description={emptyText} />}
     />
   );

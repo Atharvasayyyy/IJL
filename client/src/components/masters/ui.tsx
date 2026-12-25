@@ -120,7 +120,7 @@ export function Dialog({
 
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-primary/40 p-gutter-lg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-[55] flex items-center justify-center bg-primary/40 p-gutter-lg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={panel}
         role="dialog"

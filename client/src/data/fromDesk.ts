@@ -5,9 +5,11 @@
  * The pages were built on those lists, so filling them from the server attaches every page
  * to the backend without rewriting it. Called by <DeskSync> each time /desk loads.
  */
+import { stageCounts } from "@/features/dashboard/queues";
 import { photoUrl, type Desk, type Order, type Role } from "@/api";
 import { orderStatus } from "@/lib/format";
 import {
+  DELIVERED_ORDERS,
   GAUGE,
   ORDERS,
   ORDER_COUNTS,
@@ -20,36 +22,26 @@ import {
 } from "@/mocks/dashboard";
 import { clearJobCards, saveJobCard } from "@/mocks/jobCards";
 import {
-  ARCHIVED_TYPES,
   CUSTOMERS,
-  HOURS_PER_DAY,
   ITEMS,
   KARIGARS,
-  ORDER_TYPES,
-  STAGES,
   USERS,
+  applyOrderTypes,
   changed,
   defaultPermissions,
   setSelfUserId,
-  type Duration,
   type ItemCategory,
-  type OrderType,
   type Permissions,
-  type Stage,
 } from "@/mocks/masters";
 import { MOCK_USER, setMockNow } from "@/mocks/session";
+import { setSettings } from "@/mocks/settings";
+import { currentStageId, currentStageName } from "@/lib/orders";
 
 /** Full backend orders by number (Scan QR needs `rev` and `index` to move them). */
 export const LIVE_ORDERS = new Map<string, Order>();
 
 /** Settings as last loaded (Processes tab saves a changed copy back). */
 export let liveDesk: Desk | null = null;
-
-const DAY_MINS = HOURS_PER_DAY * 60;
-
-/** Working minutes → the Masters design's "2 days" / "12 hours". */
-export const toDuration = (mins: number): Duration =>
-  mins % DAY_MINS === 0 ? { value: mins / DAY_MINS, unit: "days" } : { value: Math.round(mins / 60), unit: "hours" };
 
 const replace = <T,>(list: T[], items: T[]) => list.splice(0, list.length, ...items);
 
@@ -68,25 +60,6 @@ const initials = (name: string) =>
     .map((w) => w[0]!.toUpperCase())
     .join("");
 
-function orderTypes(desk: Desk) {
-  const { processes, types } = desk.settings;
-  return types.map((t): OrderType & { active: boolean } => {
-    const durations: OrderType["durations"] = {};
-    for (const r of t.route) {
-      const p = processes.find((x) => x.id === r.id);
-      if (p && (STAGES as readonly string[]).includes(p.label)) durations[p.label as Stage] = toDuration(r.mins || p.mins);
-    }
-    return {
-      id: t.id,
-      label: t.label,
-      durations,
-      wholesale: t.wholesale ?? t.id === "wholesale",
-      silver: t.id === "silver" || /silver/i.test(t.label),
-      active: t.active !== false,
-    };
-  });
-}
-
 const day = (stamp: string) => stamp.slice(0, 10);
 
 function dashboardOrder(o: Order): DashboardOrder {
@@ -95,9 +68,12 @@ function dashboardOrder(o: Order): DashboardOrder {
     customer: o.name,
     item: o.itemName || o.notes || o.typeName,
     touch: o.touch,
-    stage: o.stage as DashboardOrder["stage"],
+    stage: currentStageName(o),
+    stageId: o.delivered ? "delivered" : currentStageId(o),
     due: day(o.due),
     status: orderStatus(o),
+    // elapsed / limit: working minutes at the current stage (or in hand-off) and the time allowed.
+    overMins: o.stageLate ? Math.max(0, o.elapsed - o.limit) : 0,
   };
 }
 
@@ -125,22 +101,14 @@ function dashboard(desk: Desk) {
   // Open / overdue a week ago, for the "vs last week" trends.
   const openThen = desk.orders.filter((o) => day(o.at) <= weekAgo && (!o.delivered || day(o.delivered) > weekAgo));
   const lateThen = openThen.filter((o) => day(o.due) < weekAgo);
-  const grams = (from: string, to: string) =>
-    desk.orders.filter((o) => day(o.at) > from && day(o.at) <= to).reduce((s, o) => s + o.grams, 0);
   const horizon = desk.settings.horizon ?? 2;
 
   SUMMARY.pending = { value: open.length, trend: pctChange(open.length, openThen.length) };
   SUMMARY.delayed = { value: open.filter(delayed).length, trend: pctChange(open.filter((o) => o.late).length, lateThen.length) };
   SUMMARY.dueSoon = { value: open.filter((o) => day(o.due) >= today && day(o.due) <= addDays(horizon)).length, horizonDays: horizon };
-  SUMMARY.newOrderMg = { value: grams(addDays(-30), today), trend: pctChange(grams(addDays(-30), today), grams(addDays(-60), addDays(-30))) };
 
-  replace(
-    DASH_STAGES,
-    desk.settings.processes.map((p) => {
-      const here = open.filter((o) => o.stage === p.label);
-      return { id: p.id, label: p.label, inProcess: here.length, delayed: here.filter(delayed).length };
-    }),
-  );
+  // By stage id, so a renamed stage keeps its orders (features/dashboard/queues.ts).
+  replace(DASH_STAGES, stageCounts(desk.orders, desk.settings.processes, delayed));
 
   Object.assign(ORDER_COUNTS, {
     inProcess: open.length,
@@ -223,9 +191,9 @@ export function applyDesk(desk: Desk, notify = true) {
       .filter((p) => p.kind === "Item")
       .map((p) => ({ id: p.id, name: p.name, category: (p.category || "Rings") as ItemCategory })),
   );
-  const types = orderTypes(desk);
-  replace(ORDER_TYPES, types.filter((t) => t.active));
-  replace(ARCHIVED_TYPES, types.filter((t) => !t.active));
+  // Settings: stages, order types, calendar … (one source for every page, matched by stage id).
+  setSettings(desk.settings, desk.version);
+  applyOrderTypes(desk.settings);
   replace(
     USERS,
     desk.users
@@ -237,6 +205,10 @@ export function applyDesk(desk: Desk, notify = true) {
   LIVE_ORDERS.clear();
   for (const o of desk.orders) LIVE_ORDERS.set(o.no, o);
   replace(ORDERS, desk.orders.filter((o) => o.open).map(dashboardOrder));
+  replace(
+    DELIVERED_ORDERS,
+    desk.orders.filter((o) => !o.open).map((o) => ({ ...dashboardOrder(o), delivered: day(o.delivered), proof: o.proof })),
+  );
   clearJobCards();
   for (const o of desk.orders)
     saveJobCard({
@@ -254,6 +226,9 @@ export function applyDesk(desk: Desk, notify = true) {
       due: day(o.due),
       staff: o.handler.split(" ")[0] ?? o.handler,
       photo: o.photo ? photoUrl(o.photo) : null,
+      notes: o.notes,
+      repeat: o.repeat,
+      reason: o.reason,
     });
 
   dashboard(desk);

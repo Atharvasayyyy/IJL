@@ -28,7 +28,8 @@ import { CARD, ConfirmDelete, Dialog, DialogFooter, EmptyRow, RowActions, Toolba
  * Users tab: users table + Module Permissions for the selected user.
  * Roles are the old backend's four (shown with the design's names). The permission grid is
  * kept per user but not enforced yet: today, access still follows the role.
- * TODO: new backend — saveUser; per-module permissions.
+ * Users and their permission ticks are saved (saveUserLive / queuePermissionsSave).
+ * TODO: new backend — enforce the per-module permissions (the server checks only the role).
  */
 
 const ROLE_CHIP: Record<Role, string> = {

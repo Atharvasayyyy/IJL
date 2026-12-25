@@ -15,7 +15,7 @@ React + Vite + TypeScript + Tailwind CSS v4 + React Router + TanStack Query + Re
    ```
    cd ijpl-crm/client
    npm install           # first time only
-   npm run dev           # http://localhost:5173
+   npm run dev           # https://localhost:5173 (self-signed certificate: accept the browser warning once)
    ```
 
 **Settings (optional):** copy `.env.example` to `.env`.

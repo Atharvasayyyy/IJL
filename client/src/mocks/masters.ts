@@ -1,7 +1,8 @@
 /**
  * Masters (Stitch design "Masters"): customers, items, karigars, process lead times, users.
- * FRONTEND ONLY, in memory (lost on reload). All names are fictional and all mobiles are
- * deliberately fake (90000…).
+ * Mock mode: in memory (lost on reload). All names are fictional and all mobiles are
+ * deliberately fake (90000…). Live mode fills these lists from /desk and saves through
+ * src/data/writes.ts.
  *
  * These lists are shared: New Order searches CUSTOMERS, lists ITEMS and plans with ORDER_TYPES,
  * so a change made in Masters shows up there straight away.
@@ -10,12 +11,12 @@
  *  - customers / karigars: name, mobile, company, city; a mobile is unique per kind
  *  - items: name unique (case-insensitive)
  *  - users: a new user needs a password of at least 12 characters; you can't demote yourself
- *  - process lead times are working minutes (1 working day = 11 h = 660 min)
- * TODO: new backend — saveDirectory / saveUser / saveSettings from src/api. The old backend
- * has no delete (only archive), no item category and no per-module permissions.
+ *  - stage times are working minutes (1 working day = closing hour − opening hour)
+ * The backend never deletes: "delete" archives the record.
  */
 import { useSyncExternalStore } from "react";
-import type { Role } from "@/api";
+import type { Role, Settings } from "@/api";
+import { dayMinutes, SETTINGS } from "./settings";
 
 /* ---------------- Change notification (so pages re-render after edits) ---------------- */
 
@@ -73,7 +74,7 @@ export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
 export interface Item {
   id: string;
   name: string;
-  /** TODO: new backend — the old backend has no item category. */
+  /** Stored by the backend (directory `category` column) */
   category: ItemCategory;
 }
 
@@ -87,54 +88,57 @@ export const ITEMS: Item[] = [
   { id: "i7", name: "22K Fancy Mangalsutra", category: "Mangalsutra" },
 ];
 
-/* ---------------- Processes: order types and lead times ---------------- */
+/* ---------------- Order types (from settings.types) ---------------- */
 
-export const STAGES = ["CAD", "CAM", "Wax", "Casting", "Factory"] as const;
-export type Stage = (typeof STAGES)[number];
-
-export type DurationUnit = "days" | "hours";
-export interface Duration {
-  value: number;
-  unit: DurationUnit;
+/** One stage of an order type's route, by stage id. `mins` = effective working minutes. */
+export interface RouteStage {
+  id: string;
+  label: string;
+  mins: number;
 }
-/** Shop hours per working day (old backend: open 10:00 – close 21:00). */
-export const HOURS_PER_DAY = 11;
-export const DURATION_MAX: Record<DurationUnit, number> = { days: 99, hours: 999 };
 
+/**
+ * Order type as New Order, Job Card and Scan use it. Built from the settings document
+ * (mocks/settings.ts SETTINGS), so stages are never a fixed list: they come from
+ * settings.processes, matched by id.
+ */
 export interface OrderType {
   id: string;
   label: string;
-  /** Stages this type goes through; a stage without a duration is skipped. */
-  durations: Partial<Record<Stage, Duration>>;
+  route: RouteStage[];
   /** Shows the wholesale Item dropdown on New Order */
   wholesale?: boolean;
   /** Silver types use "Silver" as metal colour */
   silver?: boolean;
 }
 
-const d = (value: number, unit: DurationUnit = "days"): Duration => ({ value, unit });
-
-/** Lead times from the Masters design (sample settings). */
-export const ORDER_TYPES: OrderType[] = [
-  { id: "gold", label: "Gold Casting Jobwork", durations: { CAD: d(2), CAM: d(2), Wax: d(1), Casting: d(1) } },
-  { id: "beads", label: "Beads Casting Jobwork", durations: { CAD: d(2), CAM: d(1), Wax: d(1), Casting: d(1) } },
-  { id: "silver", label: "Silver Casting Jobwork", silver: true, durations: { CAD: d(1), CAM: d(1), Wax: d(12, "hours"), Casting: d(1) } },
-  { id: "retail", label: "Gold Ready Retail", durations: { CAD: d(2), CAM: d(2), Wax: d(1), Casting: d(1), Factory: d(4) } },
-  { id: "wholesale", label: "Gold Ready Wholesale", wholesale: true, durations: { CAD: d(2), CAM: d(2), Wax: d(1), Casting: d(1), Factory: d(5) } },
-];
-
-/** Deleted types: kept so existing orders and job cards still show their type. */
+/** Active order types (offered on New Order). */
+export const ORDER_TYPES: OrderType[] = [];
+/** Archived types: kept so existing orders and job cards still show their type. */
 export const ARCHIVED_TYPES: OrderType[] = [];
 
-export const routeOf = (t: OrderType): Stage[] => STAGES.filter((s) => t.durations[s]);
-
-/** Working days a stage takes on the day-level plan (hours round up to whole shop days). */
-export function stageDays(x: Duration): number {
-  return x.unit === "days" ? x.value : Math.max(1, Math.ceil(x.value / HOURS_PER_DAY));
+/** Rebuilds ORDER_TYPES / ARCHIVED_TYPES from a settings document. */
+export function applyOrderTypes(s: Settings) {
+  const build = (t: Settings["types"][number]): OrderType => ({
+    id: t.id,
+    label: t.label,
+    route: t.route.flatMap((r) => {
+      const p = s.processes.find((x) => x.id === r.id);
+      return p ? [{ id: p.id, label: p.label, mins: r.mins || p.mins }] : [];
+    }),
+    wholesale: t.wholesale ?? t.id === "wholesale",
+    silver: t.id === "silver" || /silver/i.test(t.label),
+  });
+  ORDER_TYPES.splice(0, ORDER_TYPES.length, ...s.types.filter((t) => t.active !== false).map(build));
+  ARCHIVED_TYPES.splice(0, ARCHIVED_TYPES.length, ...s.types.filter((t) => t.active === false).map(build));
 }
+applyOrderTypes(SETTINGS);
 
-/** Old-backend units: working minutes. */
-export const toMinutes = (x: Duration) => (x.unit === "days" ? x.value * HOURS_PER_DAY * 60 : x.value * 60);
+/** Stage names of a type's route, in order. */
+export const routeOf = (t: OrderType): string[] => t.route.map((s) => s.label);
+
+/** Whole shop days a stage takes on the day-level plan (rounded up). */
+export const stageDays = (mins: number) => Math.max(1, Math.ceil(mins / dayMinutes()));
 
 /* ---------------- Users and module permissions ---------------- */
 

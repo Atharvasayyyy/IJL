@@ -71,7 +71,7 @@ npm run dev          # sample data, http://127.0.0.1:4178
 # Terminal 2: frontend
 cd client
 npm install
-npm run dev          # open http://localhost:5173
+npm run dev          # open https://localhost:5173 (accept the self-signed certificate warning once)
 ```
 
 `npm run dev` in the backend is **sample mode**:
@@ -170,7 +170,7 @@ ijpl-crm/
 | backend | `npm test` | Automated tests (in-memory Postgres; your database is not touched) |
 | backend | `npm run check` | TypeScript check |
 | backend | `npm run maintenance -- …` | backup, restore, order import (see backend/README.md) |
-| client | `npm run dev` | Frontend with live data, http://localhost:5173 |
+| client | `npm run dev` | Frontend with live data, https://localhost:5173 (also on your Wi-Fi network for phones) |
 | client | `npm run build` | Production build in `client/dist` |
 | client | `npm run typecheck` | TypeScript check |
 

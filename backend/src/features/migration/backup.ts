@@ -2,8 +2,9 @@
  * Backup and restore of all workshop data as ONE JSON file.
  * (PostgreSQL's own tool works too: pg_dump -U postgres ijpl_crm > backup.sql)
  *
- * Photos are stored as base64 inside the file. Restore only works into an EMPTY schema,
- * so it can never overwrite live data.
+ * Photos are stored as base64 inside the file (photos in Supabase Storage are downloaded into it,
+ * so the backup is complete on its own). Restore only works into an EMPTY schema, so it can never
+ * overwrite live data; restored photos are kept as bytes in the database (GET /photo serves them).
  */
 import type { Store } from "../../app/store.ts";
 import type { Row } from "../../shared/database.ts";
@@ -20,6 +21,13 @@ export async function exportData(store: Store): Promise<Backup> {
   const tables: Record<string, Row[]> = {};
   for (const t of TABLES) {
     const rows = await store.db.query(`select * from ${t} order by ${ORDER_BY[t]}`);
+    if (t === "photos")
+      for (const r of rows)
+        if (r.path && !r.jpg) {
+          r.jpg = await store.photo(String(r.id));
+          if (!r.jpg) throw Error("Photo file missing in storage: " + String(r.path));
+          r.path = null;
+        }
     tables[t] = rows.map((r) => {
       const out: Row = {};
       for (const [k, v] of Object.entries(r))

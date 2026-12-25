@@ -4,6 +4,8 @@ import { cn } from "@/lib/cn";
 import { addDays, formatDmy } from "@/lib/format";
 import { useFilters } from "@/lib/filters";
 import { SUMMARY } from "@/mocks/dashboard";
+import { useMastersVersion } from "@/mocks/masters";
+import { newOrderGrams } from "@/mocks/reports";
 import { CARD } from "./cardClass";
 
 const grams = (mg: number) =>
@@ -54,13 +56,42 @@ function SummaryCard({
   );
 }
 
+const DAY_MS = 86_400_000;
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY_MS);
+const pctChange = (now: number, before: number) => (before ? Math.round(((now - before) / before) * 1000) / 10 : 0);
+
+/**
+ * "Total Grams (New Orders)": weight of the orders BOOKED in the top-bar date-range filter
+ * (open and delivered), compared with the same number of days just before it.
+ * No range set = the top-bar working date ("today").
+ */
+function useNewOrderGrams() {
+  useMastersVersion(); // recompute when /desk reloads or an order is booked
+  const { day, range } = useFilters();
+  const from = range.from || (range.to ? "" : day);
+  const to = range.to || day;
+  const value = newOrderGrams(day, { from, to });
+  const len = from ? daysBetween(from, to) + 1 : 0;
+  const before = len ? newOrderGrams(day, { from: addDays(from, -len), to: addDays(from, -1) }) : 0;
+  const period =
+    from === day && to === day ? "today" : from === to ? `on ${formatDmy(from)}` : `${from ? formatDmy(from) : "start"} to ${formatDmy(to)}`;
+  return {
+    value,
+    // Without a start date there is no earlier period to compare with.
+    trend: len ? pctChange(value, before) : null,
+    note: len ? `vs previous ${len === 1 ? "day" : `${len} days`}` : "",
+    period,
+  };
+}
+
 export function SummaryCards() {
   const { day } = useFilters();
   const s = SUMMARY;
+  const g = useNewOrderGrams();
   const end = addDays(day, s.dueSoon.horizonDays);
   return (
     <section aria-label="Summary metrics" className="grid grid-cols-1 items-stretch gap-gutter-lg sm:grid-cols-2 xl:grid-cols-4">
-      {/* TODO: new backend — "vs last week" trends need history snapshots (not in old backend). */}
+      {/* "vs last week": live mode works these out from order and delivery dates (fromDesk.ts). */}
       <SummaryCard
         title="Total Pending Orders"
         icon={Package}
@@ -95,8 +126,13 @@ export function SummaryCards() {
         title="Total Grams (New Orders)"
         icon={Scale}
         iconTone="bg-success-container text-on-success-container"
-        value={grams(s.newOrderMg.value)}
-        footer={<Trend value={s.newOrderMg.trend} note="Gold & Silver today" />}
+        value={grams(g.value)}
+        footer={
+          <div className="flex flex-col gap-gutter-xs">
+            <span className="text-label-sm text-on-surface-variant">Booked {g.period} · Gold &amp; Silver</span>
+            {g.trend !== null && <Trend value={g.trend} note={g.note} />}
+          </div>
+        }
       />
     </section>
   );

@@ -6,7 +6,21 @@ import type { PlannedStage } from "@/lib/workdays";
 const dayLabel = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 /** Right-hand "Process Timeline" preview card. */
-export function ProcessTimeline({ typeLabel, stages, delivery }: { typeLabel: string; stages: PlannedStage[]; delivery: string }) {
+export function ProcessTimeline({
+  typeLabel,
+  stages,
+  delivery,
+  totalLabel,
+  loading,
+}: {
+  typeLabel: string;
+  stages: PlannedStage[];
+  delivery: string;
+  /** e.g. "3.5 working days" (default: sum of whole days) */
+  totalLabel?: string;
+  /** Waiting for the server plan */
+  loading?: boolean;
+}) {
   const total = stages.reduce((s, x) => s + x.days, 0);
   return (
     <aside
@@ -21,7 +35,7 @@ export function ProcessTimeline({ typeLabel, stages, delivery }: { typeLabel: st
           </p>
         </div>
         <span className="shrink-0 rounded-full bg-accent-container px-gutter-sm py-gutter-xs text-label-sm text-on-accent-container tabular-nums">
-          {total} days total
+          {loading ? "Planning…" : (totalLabel ?? `${total} days total`)}
         </span>
       </header>
 
@@ -42,7 +56,7 @@ export function ProcessTimeline({ typeLabel, stages, delivery }: { typeLabel: st
                 {formatDmy(s.start).slice(0, 5)} to {formatDmy(s.end).slice(0, 5)}
               </span>
             </div>
-            <span className="rounded-lg bg-surface-container-low px-gutter-sm py-gutter-xs text-label-md text-on-surface tabular-nums">{dayLabel(s.days)}</span>
+            <span className="rounded-lg bg-surface-container-low px-gutter-sm py-gutter-xs text-label-md text-on-surface tabular-nums">{s.label ?? dayLabel(s.days)}</span>
           </li>
         ))}
       </ol>

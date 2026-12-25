@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import { Outlet } from "react-router";
 import { X } from "lucide-react";
+import { OrderDrawer } from "@/components/orders/OrderDrawer";
 import { useOverlay } from "@/components/ui/overlay";
 import { Sidebar, SidebarContent } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -42,6 +43,8 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+      {/* Order Detail drawer: any page, opened with ?order=JW24001 */}
+      <OrderDrawer />
     </div>
   );
 }

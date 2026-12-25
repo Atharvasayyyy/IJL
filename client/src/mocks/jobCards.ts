@@ -1,10 +1,9 @@
 /**
- * Mock job card details (Stitch design "Job Card (A5)"). FRONTEND ONLY, all values fictional.
+ * Job card details (Stitch design "Job Card (A5)").
  *
- * Orders booked on the New Order page are saved here with their real form values (in memory).
- * The 14 sample dashboard orders get made-up details derived from their row.
- * TODO: new backend — read the order from /desk (old backend: customer, mobile, touch, grams,
- * metal, charges, advance, placed, promised, photo, createdBy) and the QR from qrUrl(no).
+ * Live mode: filled from every /desk order (src/data/fromDesk.ts).
+ * Mock mode: orders booked on the New Order page are saved here with their form values
+ * (in memory); the 14 sample dashboard orders get made-up, fictional details from their row.
  */
 import type { Metal } from "@/api";
 import { ORDERS } from "./dashboard";
@@ -35,6 +34,12 @@ export interface JobCardData {
   staff: string;
   /** Design photo as data URL, null = none attached */
   photo: string | null;
+  /** Notes typed on New Order ("" = none) */
+  notes?: string;
+  /** Original order number of a linked repeat ("" = not linked) */
+  repeat?: string;
+  /** Why the work is repeated */
+  reason?: string;
 }
 
 const SAVED = new Map<string, JobCardData>();

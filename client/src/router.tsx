@@ -15,8 +15,8 @@ import { ReportsPage } from "@/pages/ReportsPage";
 import {
   DeliveriesPage,
   NotFoundPage,
-  SettingsPage,
 } from "@/pages/Placeholders";
+import { SettingsPage } from "@/pages/SettingsPage";
 import type { Page } from "@/lib/permissions";
 import type { ReactNode } from "react";
 

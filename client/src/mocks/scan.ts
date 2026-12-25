@@ -1,13 +1,12 @@
 /**
- * Mock data for the Scan QR page (Stitch design "Scan QR"). FRONTEND ONLY.
- * Moving a stage changes the in-memory dashboard list, so the Dashboard shows the new stage.
- * TODO: new backend — find the order in /desk and call moveOrder(no, rev, op) (old backend:
- * POST /action/orders.move with the order's rev). The old backend also records who moved it,
- * the karigar and the stage times; none of that is kept here.
+ * Scan QR helpers. The order is looked up in the shared ORDERS list, which live mode fills from
+ * /desk. Every move goes through src/data/moves.ts (the same modal as the Order Detail drawer).
  */
-import type { OrderStatus } from "@/lib/format";
+import { LIVE } from "@/data/mode";
+import { LIVE_ORDERS } from "@/data/fromDesk";
 import { ORDERS, type DashboardOrder } from "./dashboard";
 import { getJobCard, orderTypeOf } from "./jobCards";
+import { mockFullOrder } from "./orderDetail";
 import { routeOf, type StageName } from "./newOrder";
 
 /** "JW:JW24001" (the job card QR), "jw24001" or " JW24001 " → "JW24001". */
@@ -25,6 +24,14 @@ export interface ScannedOrder {
   photo: string | null;
   /** Stages this order goes through, ending with Delivery */
   route: StageName[];
+  /** Issued and not yet received; `order.stage` is then the stage it is going to */
+  inTransit: boolean;
+  /** Block reason, "" when not on hold */
+  hold: string;
+  /** Karigar at the current stage, display text "Name · abc123" ("" = none) */
+  artisan: string;
+  /** Weight recorded when it was issued (mg), while in transit */
+  issuedMg: number | null;
 }
 
 export function findScannedOrder(no: string): ScannedOrder | null {
@@ -32,12 +39,20 @@ export function findScannedOrder(no: string): ScannedOrder | null {
   if (!order) return null;
   const card = getJobCard(no);
   const type = orderTypeOf(card?.typeId ?? "gold");
+  // The full order: live from /desk, mock from the sample lists (src/mocks/orderDetail.ts).
+  const live = LIVE ? LIVE_ORDERS.get(no) : mockFullOrder(no);
+  const visit = live?.visits.at(-1);
   return {
     order,
     typeLabel: type.label,
     weightMg: card?.weightMg ?? 0,
     photo: card?.photo ?? null,
-    route: [...routeOf(type), "Delivery"],
+    // Live: the order's own route snapshot (settings may have changed since booking).
+    route: live ? [...live.steps.map((s) => s.label), "Delivery"] : [...routeOf(type), "Delivery"],
+    inTransit: !!live?.sent,
+    hold: live?.hold ?? "",
+    artisan: visit?.artisan ?? "",
+    issuedMg: live?.sent ? (visit?.gramsOut ?? null) : null,
   };
 }
 
@@ -46,18 +61,19 @@ export function nextStage(s: ScannedOrder): StageName | null {
   return i >= 0 && i < s.route.length - 1 ? s.route[i + 1]! : null;
 }
 
-/** Status after a move: Delivery = ready; otherwise late only if the delivery date has passed. */
-function statusAfterMove(stage: StageName, due: string, today: string): OrderStatus {
-  if (stage === "Delivery") return "Ready to Collect";
-  return due < today ? "Overdue" : "On Time";
-}
+/** The one thing to do next with a scanned order. */
+export type NextAction =
+  | { kind: "issue"; from: StageName; to: StageName }
+  | { kind: "receive"; at: StageName }
+  | { kind: "deliver" }
+  | { kind: "hold"; reason: string }
+  | { kind: "none" };
 
-/** Move to `to` (or back, for Undo). Returns the previous state so it can be restored. */
-export function mockMoveStage(no: string, to: StageName, today: string, restoreStatus?: OrderStatus) {
-  const o = ORDERS.find((x) => x.no === no);
-  if (!o) throw Error(`Order ${no} not found`);
-  const before = { stage: o.stage, status: o.status };
-  o.stage = to;
-  o.status = restoreStatus ?? statusAfterMove(to, o.due, today);
-  return before;
+export function nextAction(s: ScannedOrder): NextAction {
+  if (s.hold) return { kind: "hold", reason: s.hold };
+  // In transit: the stage shown is where it is going; that stage must receive it.
+  if (s.inTransit) return { kind: "receive", at: s.order.stage };
+  if (s.order.stage === "Delivery") return { kind: "deliver" };
+  const to = nextStage(s);
+  return to ? { kind: "issue", from: s.order.stage, to } : { kind: "none" };
 }

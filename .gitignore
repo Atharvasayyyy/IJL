@@ -3,3 +3,11 @@ dist
 *.local
 .env
 .env.*
+!.env.example
+
+# Test run output (generated)
+tests/results/
+tests/screenshots/
+tests/settings-backup.json
+# Supabase CLI cache
+backend/supabase/.temp/

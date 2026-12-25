@@ -1,14 +1,14 @@
 /**
- * Reports (Stitch design "Reports"). FRONTEND ONLY: every report is computed in the browser from
- * the shared mock orders (src/mocks/dashboard.ts), so the numbers match the Dashboard and orders
- * booked on the New Order page or moved on Scan QR show up here.
+ * Reports (Stitch design "Reports"). Every report is computed in the browser from the shared
+ * order lists (src/mocks/dashboard.ts; live mode fills them from /desk), so the numbers match
+ * the Dashboard, and orders booked, moved or delivered show up here.
  *
- * TODO: new backend — a reporting endpoint (old backend: settings.reports + /desk orders; it has
- * no stage due times, so "Stage Late (+Nd)" uses a mock 1 day).
+ * TODO: new backend — a reporting endpoint (the backend has none; /desk sends every order).
  */
-import { DELAYED_STATUSES, ORDERS, type DashboardOrder } from "./dashboard";
+import { DELAYED_STATUSES, DELIVERED_ORDERS, ORDERS, SUMMARY, type DashboardOrder } from "./dashboard";
 import { getJobCard, orderTypeOf } from "./jobCards";
 import { ITEMS } from "./masters";
+import { dayMinutes, SETTINGS } from "./settings";
 import type { OrderStatus } from "@/lib/format";
 
 export type ReportId = "delayed" | "grams" | "retail" | "wholesale" | "silver" | "upcoming" | "calendar";
@@ -21,14 +21,24 @@ export const REPORT_TITLE: Record<ReportId, string> = {
   retail: "Retail Ready Pending",
   wholesale: "Wholesale Ready Pending",
   silver: "Silver Casting Pending",
-  upcoming: "Upcoming 2-Day Deliveries",
+  upcoming: "Upcoming Deliveries",
   calendar: "Deliveries by Date",
 };
+
+/** "Upcoming" window in days: settings.horizon (live mode), else 2. */
+const horizon = () => SUMMARY.dueSoon.horizonDays;
+
+/** Report name for the list and the header ("Upcoming 3-Day Deliveries" follows settings.horizon). */
+export function reportTitle(id: ReportId) {
+  return id === "upcoming" ? `Upcoming ${horizon()}-Day Deliveries` : REPORT_TITLE[id];
+}
 
 /** Reports filtered by the date range picker (others are "as of" the top-bar date). */
 export const RANGED: ReportId[] = ["delayed", "grams"];
 
-export const PRODUCTION_STAGES = ["CAD", "CAM", "Wax", "Casting", "Factory"] as const;
+/** Stages for the "by stage" charts: settings.processes (ids + current names), never a fixed list. */
+const productionStages = () => SETTINGS.processes.map((p) => ({ id: p.id, label: p.label }));
+const lastStage = () => productionStages().at(-1);
 
 export interface ReportRow {
   no: string;
@@ -36,7 +46,9 @@ export interface ReportRow {
   item: string;
   typeLabel: string;
   typeId: string | undefined;
-  stage: DashboardOrder["stage"];
+  stage: string;
+  /** Stage id ("delivery" / "delivered" at the end): charts and filters use this */
+  stageId: string;
   /** Milligrams */
   weightMg: number;
   /** "YYYY-MM-DD" */
@@ -44,8 +56,10 @@ export interface ReportRow {
   /** "YYYY-MM-DD" */
   placed: string;
   status: OrderStatus;
-  /** Days late (delayed orders only) */
+  /** Days late (delayed orders only). Overdue: calendar days; Stage Late: working days. */
   delayDays: number;
+  /** Delay as shown, e.g. "3d", "5h", "1.5d" ("" when not delayed) */
+  delayLabel: string;
   category: string;
 }
 
@@ -108,24 +122,48 @@ function categoryOf(item: string) {
 
 const isDelayed = (o: { status: OrderStatus }) => DELAYED_STATUSES.includes(o.status);
 
-/** All open orders with their job card details, as report rows. */
-export function reportRows(today: string): ReportRow[] {
-  return ORDERS.map((o) => {
+
+const oneDecimal = (n: number) => String(Math.round(n * 10) / 10);
+
+/**
+ * How late a delayed order is.
+ * Overdue: calendar days past the promised date.
+ * Stage Late: working time at the current stage (or in hand-off) minus the time allowed there,
+ * from the server's `elapsed` and `limit`; under a working day it is shown in hours.
+ */
+function delay(o: DashboardOrder, today: string): { days: number; label: string } {
+  if (o.status === "Overdue") {
+    const days = Math.max(1, daysBetween(o.due, today));
+    return { days, label: `${days}d` };
+  }
+  if (o.status === "Stage Late") {
+    const mins = o.overMins ?? 0;
+    const dayMins = dayMinutes();
+    const days = mins / dayMins;
+    return { days, label: mins < dayMins ? `${Math.max(1, Math.round(mins / 60))}h` : `${oneDecimal(days)}d` };
+  }
+  return { days: 0, label: "" };
+}
+
+/** Orders with their job card details, as report rows (open orders unless a list is given). */
+export function reportRows(today: string, orders: DashboardOrder[] = ORDERS, delivered = false): ReportRow[] {
+  return orders.map((o) => {
     const card = getJobCard(o.no);
-    const late = isDelayed(o);
+    const late = delay(o, today);
     return {
       no: o.no,
       customer: o.customer,
       item: o.item,
       typeLabel: card ? orderTypeOf(card.typeId).label : "—",
       typeId: card?.typeId,
-      stage: o.stage,
+      stage: delivered ? "Delivered" : o.stage,
+      stageId: delivered ? "delivered" : o.stageId,
       weightMg: card?.weightMg ?? 0,
       due: o.due,
       placed: card?.placedAt.slice(0, 10) ?? o.due,
       status: o.status,
-      // Overdue: days past the delivery date. Stage Late: TODO new backend (stage due times), mock 1 day.
-      delayDays: late ? Math.max(1, o.status === "Overdue" ? daysBetween(o.due, today) : 1) : 0,
+      delayDays: late.days,
+      delayLabel: late.label,
       category: categoryOf(o.item),
     };
   });
@@ -135,17 +173,28 @@ export const grams = (mg: number) => mg / 1000;
 const g1 = (mg: number) => `${grams(mg).toLocaleString("en-IN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} g`;
 const sumMg = (rows: ReportRow[]) => rows.reduce((s, r) => s + r.weightMg, 0);
 
-function byStage(rows: ReportRow[], stages: readonly string[] = PRODUCTION_STAGES): Bar[] {
+/** Counts per stage, matched by stage id (a renamed stage keeps its orders). */
+function byStage(rows: ReportRow[], stages: { id: string; label: string }[] = productionStages()): Bar[] {
   return stages.map((s) => {
-    const n = rows.filter((r) => r.stage === s).length;
-    return { label: s, value: n, display: String(n) };
+    const n = rows.filter((r) => r.stageId === s.id).length;
+    return { label: s.label, value: n, display: String(n) };
   });
 }
 
 const inRange = (day: string, r: Range) => (!r.from || day >= r.from) && (!r.to || day <= r.to);
 
+/** Open and delivered orders booked in the range (the "new orders" of that period). */
+function bookedIn(today: string, range: Range) {
+  return [...reportRows(today), ...reportRows(today, DELIVERED_ORDERS, true)].filter((r) => inRange(r.placed, range));
+}
+
+/** Milligrams of all orders booked in the range, delivered ones included (Dashboard card). */
+export function newOrderGrams(today: string, range: Range) {
+  return sumMg(bookedIn(today, range));
+}
+
 function pending(rows: ReportRow[], typeId: string, noun: string, title: string): Report {
-  const list = rows.filter((r) => r.typeId === typeId && r.stage !== "Delivery");
+  const list = rows.filter((r) => r.typeId === typeId && r.stageId !== "delivery");
   return {
     kpis: [
       { label: `${noun} Pending Orders`, value: String(list.length) },
@@ -181,7 +230,8 @@ export function buildReport(id: Exclude<ReportId, "calendar">, today: string, ra
       };
     }
     case "grams": {
-      const list = rows.filter((r) => inRange(r.placed, range)).sort((a, b) => b.placed.localeCompare(a.placed));
+      // Booked in the range, whether still open or already delivered.
+      const list = bookedIn(today, range).sort((a, b) => b.placed.localeCompare(a.placed));
       const total = sumMg(list);
       const cats = [...new Set(list.map((r) => r.category))].sort();
       return {
@@ -207,16 +257,18 @@ export function buildReport(id: Exclude<ReportId, "calendar">, today: string, ra
     case "silver":
       return pending(rows, "silver", "Silver", "Silver Casting");
     case "upcoming": {
-      const end = addDays(today, 2);
+      const days = horizon();
+      const end = addDays(today, days);
       const list = rows.filter((r) => r.due >= today && r.due <= end).sort((a, b) => a.due.localeCompare(b.due));
       return {
         kpis: [
-          { label: "Due in Next 2 Days", value: String(list.length) },
-          { label: "Ready for Dispatch", value: String(list.filter((r) => r.stage === "Delivery").length) },
-          { label: "In Factory Finishing", value: String(list.filter((r) => r.stage === "Factory").length) },
+          { label: `Due in Next ${days} ${days === 1 ? "Day" : "Days"}`, value: String(list.length) },
+          { label: "Ready for Dispatch", value: String(list.filter((r) => r.stageId === "delivery").length) },
+          // The last stage of the stage master (by id), whatever it is called now.
+          { label: `In ${lastStage()?.label ?? "Last Stage"}`, value: String(list.filter((r) => r.stageId === lastStage()?.id).length) },
         ],
         chartTitle: "Upcoming Deliveries by Stage",
-        bars: byStage(list, [...PRODUCTION_STAGES, "Delivery"]),
+        bars: byStage(list, [...productionStages(), { id: "delivery", label: "Delivery" }]),
         peakTone: "accent",
         rows: list,
         lastColumn: "status",

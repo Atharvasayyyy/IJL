@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ChevronLeft, ChevronRight, Eye, Printer, X } from "lucide-react";
-import { Drawer, StagePill, StatusBadge } from "@/components/ui";
+import { StagePill, StatusBadge } from "@/components/ui";
+import { useOrderLink } from "@/hooks/useOrderLink";
 import { cn } from "@/lib/cn";
 import { formatDmy, formatTouch } from "@/lib/format";
 import { useFilters } from "@/lib/filters";
@@ -9,7 +10,6 @@ import { DELAYED_STATUSES, ORDERS, type DashboardOrder } from "@/mocks/dashboard
 import { CARD } from "./cardClass";
 
 const PAGE_SIZE = 6;
-const STAGE_ORDER = ["CAD", "CAM", "Wax", "Casting", "Factory", "Delivery"];
 
 type QuickFilter = "all" | "Overdue" | "On Time";
 const FILTERS: QuickFilter[] = ["all", "Overdue", "On Time"];
@@ -17,74 +17,11 @@ const FILTERS: QuickFilter[] = ["all", "Overdue", "On Time"];
 const itemText = (o: DashboardOrder) => `${o.item} (${formatTouch(o.touch)})`;
 
 
-/** Quick view of one order (opened by the eye icon). */
-function OrderQuickView({ order, onClose }: { order: DashboardOrder | null; onClose: () => void }) {
-  const current = order ? STAGE_ORDER.indexOf(order.stage) : 0;
-  return (
-    <Drawer
-      open={!!order}
-      onClose={onClose}
-      width="max-w-md"
-      title={<span className="font-mono">{order?.no}</span>}
-      subtitle={order?.customer}
-      footer={
-        order && (
-          <Link
-            to={`/orders/${order.no}/job-card`}
-            className="inline-flex h-10 items-center gap-gutter-xs rounded-lg bg-primary px-gutter-lg text-label-lg text-on-primary hover:opacity-95"
-          >
-            <Printer className="size-4" aria-hidden /> Print job card
-          </Link>
-        )
-      }
-    >
-      {order && (
-        <div className="flex flex-col gap-gutter-xl">
-          <div className="flex flex-wrap items-center gap-gutter-sm">
-            <StatusBadge status={order.status} />
-            <StagePill stage={order.stage} />
-          </div>
-          <dl className="grid grid-cols-2 gap-gutter-lg text-body-md">
-            <div>
-              <dt className="text-label-md text-on-surface-variant">Item</dt>
-              <dd className="text-on-surface">{order.item}</dd>
-            </div>
-            <div>
-              <dt className="text-label-md text-on-surface-variant">Purity</dt>
-              <dd className="text-on-surface tabular-nums">{formatTouch(order.touch)}</dd>
-            </div>
-            <div>
-              <dt className="text-label-md text-on-surface-variant">Current stage</dt>
-              <dd className="text-on-surface">{order.stage}</dd>
-            </div>
-            <div>
-              <dt className="text-label-md text-on-surface-variant">Delivery</dt>
-              <dd className="text-on-surface tabular-nums">{formatDmy(order.due)}</dd>
-            </div>
-          </dl>
-          <ol className="grid grid-cols-6 gap-gutter-xs" aria-label="Stages">
-            {STAGE_ORDER.map((s, i) => (
-              <li key={s} className="flex flex-col items-center gap-gutter-xs">
-                <span className={cn("h-1.5 w-full rounded-full", i < current ? "bg-success" : i === current ? "bg-accent" : "bg-surface-container")} />
-                <span className={cn("text-[11px] font-semibold", i === current ? "text-on-surface" : "text-on-surface-variant")}>{s}</span>
-              </li>
-            ))}
-          </ol>
-          {/* TODO: new backend — full order history, photo and QR on the Order Detail page. */}
-          <p className="rounded-lg bg-surface-container-low p-gutter-md text-label-md text-on-surface-variant">
-            Full history, design photo and QR will be on the Order Detail page.
-          </p>
-        </div>
-      )}
-    </Drawer>
-  );
-}
-
 export function OrdersPanel({ dueDate, onClearDueDate }: { dueDate: string | null; onClearDueDate: () => void }) {
   const { search } = useFilters();
   const [filter, setFilter] = useState<QuickFilter>("all");
   const [page, setPage] = useState(1);
-  const [viewing, setViewing] = useState<DashboardOrder | null>(null);
+  const { open } = useOrderLink();
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -161,7 +98,11 @@ export function OrdersPanel({ dueDate, onClearDueDate }: { dueDate: string | nul
           <tbody className="divide-y divide-outline-variant">
             {shown.map((o) => (
               <tr key={o.no} className="transition-colors duration-100 hover:bg-surface-container-low">
-                <td className="px-gutter-md py-gutter-md font-mono text-mono-md whitespace-nowrap text-primary tabular-nums">{o.no}</td>
+                <td className="px-gutter-md py-gutter-md font-mono text-mono-md whitespace-nowrap text-primary tabular-nums">
+                  <button type="button" onClick={() => open(o.no)} className="hover:underline">
+                    {o.no}
+                  </button>
+                </td>
                 <td className="px-gutter-md py-gutter-md text-body-md whitespace-nowrap text-on-surface">{o.customer}</td>
                 <td className="min-w-[180px] px-gutter-md py-gutter-md text-body-md text-on-surface-variant">{itemText(o)}</td>
                 <td className="px-gutter-md py-gutter-md whitespace-nowrap">
@@ -174,7 +115,7 @@ export function OrdersPanel({ dueDate, onClearDueDate }: { dueDate: string | nul
                 <td className="px-gutter-md py-gutter-md text-right whitespace-nowrap">
                   <button
                     type="button"
-                    onClick={() => setViewing(o)}
+                    onClick={() => open(o.no)}
                     aria-label={`View order ${o.no}`}
                     className="rounded-lg p-1.5 text-on-surface-variant hover:bg-surface-container hover:text-primary"
                   >
@@ -244,7 +185,6 @@ export function OrdersPanel({ dueDate, onClearDueDate }: { dueDate: string | nul
         </nav>
       </div>
 
-      <OrderQuickView order={viewing} onClose={() => setViewing(null)} />
     </div>
   );
 }

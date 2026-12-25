@@ -8,6 +8,7 @@
 import type { MoveOp, Order, OrderType, ReportMetric, ReportTab, Role, Settings, Stamp } from "@/api";
 import { addDays, artisanName, formatWeight } from "./format";
 import { canOp } from "./permissions";
+import { SETTINGS } from "@/mocks/settings";
 
 /* ---------------- Types ---------------- */
 
@@ -33,6 +34,18 @@ export function horizonLabel(horizonDays: number) {
 
 /** Id of the current step, or "delivery" once all steps are done. */
 export const currentStageId = (o: Order) => o.steps[o.index]?.id ?? "delivery";
+
+/**
+ * Name to show in lists for the order's current stage: the stage master's CURRENT name for
+ * that stage id (so a renamed stage shows its new name everywhere), else the name saved on
+ * the order (a stage removed since), "Delivery" or "Delivered".
+ */
+export function currentStageName(o: Pick<Order, "steps" | "index" | "delivered">) {
+  if (o.delivered) return "Delivered";
+  const step = o.steps[o.index];
+  if (!step) return "Delivery";
+  return SETTINGS.processes.find((p) => p.id === step.id)?.label ?? step.label;
+}
 
 /** Label of the stage an "issue" would send the order to. */
 export const nextStageLabel = (o: Order) => o.steps[o.index + 1]?.label ?? "Delivery";
@@ -91,15 +104,16 @@ export function orderActions(o: Order, role: Role | undefined): OrderAction[] {
 
   if (o.hold) add("resume", "Resume", {}, true);
   else if (o.sent) add("receive", "Receive at " + o.stage, { artisan: "optional", weight: true }, true);
-  else if (o.index === o.steps.length) add("deliver", "Confirm collection", { weight: true }, true);
+  else if (o.index === o.steps.length) add("deliver", "Mark delivered", {}, true);
   else add("issue", "Issue to " + nextStageLabel(o), { weight: true }, true);
 
-  if (!o.hold) add("hold", "Block");
+  if (!o.hold) add("hold", "Hold");
   if (!o.hold && !o.sent) {
-    add("assign", "Assign karigar", { artisan: "required" });
+    // No karigar works at Delivery.
+    if (o.index < o.steps.length) add("assign", "Assign karigar", { artisan: "required" });
     add("rework", "Rework", { to: true });
   }
-  add("promise", "Edit delivery", { due: true });
+  add("promise", "Change promise date", { due: true });
   add("note", "Add note");
   return out;
 }

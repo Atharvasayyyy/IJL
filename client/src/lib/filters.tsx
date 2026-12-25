@@ -28,7 +28,7 @@ const FiltersContext = createContext<Filters | null>(null);
 export function FiltersProvider({ children }: { children: ReactNode }) {
   const [range, setRange] = useState<DateRange>({ from: "", to: "", basis: "due" });
   const [search, setSearch] = useState("");
-  // TODO: new backend — start from the server date (old backend: desk.at). Mock data is built around MOCK_NOW.
+  // Mock data is built around MOCK_NOW. Live mode: <DeskSync> switches to the server date (desk.at).
   const [day, setDay] = useState(MOCK_NOW.slice(0, 10));
   const value = useMemo(() => ({ range, setRange, search, setSearch, day, setDay }), [range, search, day]);
   return <FiltersContext.Provider value={value}>{children}</FiltersContext.Provider>;

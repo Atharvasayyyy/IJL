@@ -3,11 +3,10 @@
  * server's version (the server's ids, order numbers, statuses …).
  * In mock mode (VITE_DATA=mock) the pages keep their in-memory behaviour and don't call these.
  */
-import { moveOrder, saveDirectory, saveSettings, saveUser, type Metal, type Person, type Role } from "@/api";
+import { saveDirectory, saveUser, type Metal, type Person, type Role } from "@/api";
 import { write } from "@/api/client";
-import type { Contact, Item, OrderType, Permissions, Stage } from "@/mocks/masters";
-import { ARCHIVED_TYPES, ORDER_TYPES, toMinutes } from "@/mocks/masters";
-import { LIVE_ORDERS, liveDesk } from "./fromDesk";
+import type { Contact, Item, Permissions } from "@/mocks/masters";
+import { liveDesk } from "./fromDesk";
 import { refreshDesk } from "./refresh";
 
 /* ---------------- Orders ---------------- */
@@ -26,9 +25,14 @@ export interface BookInput {
   owner: "Customer" | "IJPL";
   /** Item master id (wholesale) */
   item: string;
-  /** Delivery date "YYYY-MM-DD" shown on the form */
+  /** Delivery date "YYYY-MM-DD" typed by hand; "" = the server's automatic date (/plan) */
   due: string;
-  /** Design photo as data URL */
+  /** Rupees as typed ("" = none) */
+  charges: string;
+  notes: string;
+  /** Original order number of a linked repeat ("" = not linked) */
+  repeat: string;
+  /** Design photo as data URL; "" = reuse the linked original's photo */
   photo: string;
 }
 
@@ -48,36 +52,18 @@ export async function bookLive(v: BookInput) {
     weight: v.weight,
     touch: v.touch,
     advance: v.advance.replace(/,/g, ""),
+    charges: v.charges.replace(/,/g, ""),
+    notes: v.notes,
     metal: v.metal,
     owner: v.owner,
     item: v.item,
-    // The date shown on the form, at closing time.
-    due: `${v.due}T${close}:00`,
-    image: v.photo,
+    // Sent only when changed by hand (at closing time); otherwise the server uses its route plan.
+    ...(v.due ? { due: `${v.due}T${close}:00` } : {}),
+    ...(v.repeat ? { repeat: v.repeat } : {}),
+    ...(v.photo ? { image: v.photo } : {}),
   });
   await refreshDesk();
   return id;
-}
-
-/** Move an order to its next stage: "issue" (leave this stage) + "receive" (arrive at the next). */
-export async function moveNextLive(no: string) {
-  const o = LIVE_ORDERS.get(no);
-  if (!o) throw Error(`Order ${no} not found`);
-  let rev = o.rev;
-  if (!o.sent) await moveOrder({ no, rev: rev++, op: "issue" });
-  await moveOrder({ no, rev, op: "receive" });
-  await refreshDesk();
-}
-
-/** Undo a move from Scan QR: send the order back to the stage it was at ("rework") and receive it there. */
-export async function moveBackLive(no: string, toStage: string) {
-  const o = LIVE_ORDERS.get(no);
-  if (!o) throw Error(`Order ${no} not found`);
-  const to = o.steps.findIndex((s) => s.label === toStage);
-  if (to < 0) throw Error("Cannot undo this move");
-  await moveOrder({ no, rev: o.rev, op: "rework", to, reason: "Undo from Scan QR" });
-  await moveOrder({ no, rev: o.rev + 1, op: "receive" });
-  await refreshDesk();
 }
 
 /* ---------------- Masters ---------------- */
@@ -128,56 +114,6 @@ export async function archiveLive(kind: "Customer" | "Karigar" | "Item", record:
     active: 0,
   });
   await refreshDesk();
-}
-
-/**
- * Save all order types (the Processes tab) into the settings document.
- * Stage durations become working minutes; deleted types are archived (active: false).
- */
-export async function saveOrderTypesLive(types: OrderType[], archived: OrderType[]) {
-  if (!liveDesk) throw Error("Not loaded yet");
-  const { settings, version } = liveDesk;
-  const idOf = (label: Stage) => settings.processes.find((p) => p.label === label)?.id;
-  const toType = (t: OrderType, active: boolean) => {
-    const old = settings.types.find((x) => x.id === t.id);
-    return {
-      ...(old ?? { target: 0 }),
-      id: t.id,
-      label: t.label,
-      active,
-      wholesale: !!t.wholesale,
-      route: (Object.entries(t.durations) as [Stage, { value: number; unit: "days" | "hours" }][])
-        .map(([stage, d]) => ({ id: idOf(stage), mins: toMinutes(d) }))
-        .filter((r): r is { id: string; mins: number } => !!r.id)
-        // keep the process order (CAD → Factory)
-        .sort((a, b) => settings.processes.findIndex((p) => p.id === a.id) - settings.processes.findIndex((p) => p.id === b.id)),
-    };
-  };
-  await saveSettings({
-    settings: { ...settings, types: [...types.map((t) => toType(t, true)), ...archived.map((t) => toType(t, false))] },
-    version,
-  });
-  await refreshDesk();
-}
-
-let typesTimer: ReturnType<typeof setTimeout> | undefined;
-let typesChain = Promise.resolve();
-
-/**
- * Save the order types after an inline edit (Processes tab duration cells).
- * Waits until typing pauses, and runs saves one after another (each needs the latest version).
- * On failure the server's version is reloaded, undoing the local edit.
- */
-export function queueTypesSave(onError: (e: unknown) => void, delayMs = 700) {
-  clearTimeout(typesTimer);
-  typesTimer = setTimeout(() => {
-    typesChain = typesChain
-      .then(() => saveOrderTypesLive(ORDER_TYPES, ARCHIVED_TYPES))
-      .catch(async (e) => {
-        onError(e);
-        await refreshDesk().catch(() => {});
-      });
-  }, delayMs);
 }
 
 /** Add or edit a staff login. `pass` "" keeps the current password. Returns the server id. */

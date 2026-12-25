@@ -1,20 +1,24 @@
 /**
- * Database: PostgreSQL installed on this computer (through the `pg` driver).
+ * Database connection (through the `pg` driver), chosen in backend/.env (see app/env.ts):
  *
- *   DATABASE_URL=postgresql://postgres:PASSWORD@localhost:5432/ijpl_crm   → local PostgreSQL (normal use)
- *   DATABASE_URL=pglite:memory  or  pglite:./data/local                   → PGlite, a Postgres that runs
- *                                                                           inside Node (tests / offline only)
+ *   Supabase           Postgres hosted by Supabase, reached through its SESSION pooler (port 5432), with SSL.
+ *   local PostgreSQL   postgresql://postgres:PASSWORD@localhost:5432/ijpl_crm (rollback path). The database
+ *                      is created automatically when it does not exist yet.
+ *   pglite:memory / pglite:./dir   PGlite, a Postgres that runs inside Node (tests / offline only)
  *
- * The database (e.g. "ijpl_crm") is created automatically when it does not exist yet.
+ * Why the SESSION pooler and not the transaction pooler (port 6543): every connection here keeps
+ * its own `search_path` (the schema), and each write runs as one transaction that holds an advisory
+ * lock. The transaction pooler may give the next statement to a different server connection, which
+ * would lose the schema setting and break those guarantees. The session pooler keeps one server
+ * connection per client connection, like a normal Postgres.
  *
  * All tables live in one Postgres schema: "public" for real data, "demo" for the sample data,
- * so `npm run dev` never touches the real orders.
- *
- * Each feature creates its own tables (see `create...Tables` in the feature services).
+ * so `npm run dev` never touches the real orders. Tables come from supabase/migrations (shared/migrations.ts).
  * SQL is written with `?` placeholders; they are turned into Postgres `$1, $2 …` here.
  */
 import { mkdirSync } from "node:fs";
 import pg from "pg";
+import type { DatabaseOptions } from "../app/env.ts";
 
 export type Row = Record<string, unknown>;
 
@@ -61,15 +65,19 @@ const schemaName = (s: string) => {
 /** Any lock number works; it only has to be the same for every write. */
 const WRITE_LOCK = 7438;
 
-/** Local PostgreSQL has no SSL. Set DATABASE_SSL=require for a hosted Postgres that needs it. */
-const sslOption = () => (process.env.DATABASE_SSL === "require" ? { rejectUnauthorized: false } : false);
+/** Used when the caller gives no options (tools and tests): the old behaviour. */
+const defaultOptions = (): DatabaseOptions => ({
+  ssl: process.env.DATABASE_SSL === "require" ? { rejectUnauthorized: false } : false,
+  poolSize: Number(process.env.DATABASE_POOL_SIZE || 5),
+  createDatabase: true,
+});
 
 /**
  * Creates the database named in the URL when it is missing (first run on a fresh PostgreSQL).
  * Connects to the built-in "postgres" database to do it.
  */
-async function ensureDatabase(url: string) {
-  const probe = new pg.Client({ connectionString: url, ssl: sslOption() });
+async function ensureDatabase(url: string, ssl: DatabaseOptions["ssl"]) {
+  const probe = new pg.Client({ connectionString: url, ssl });
   try {
     await probe.connect();
     return;
@@ -82,7 +90,7 @@ async function ensureDatabase(url: string) {
   const name = decodeURIComponent(target.pathname.slice(1));
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw Error("Database name may use only letters, digits and _");
   target.pathname = "/postgres";
-  const admin = new pg.Client({ connectionString: target.toString(), ssl: sslOption() });
+  const admin = new pg.Client({ connectionString: target.toString(), ssl });
   await admin.connect();
   try {
     await admin.query(`create database "${name}"`);
@@ -93,11 +101,14 @@ async function ensureDatabase(url: string) {
 }
 
 /** PostgreSQL server (local install, or any hosted Postgres). */
-function openPostgres(url: string, schema: string): Db {
+function openPostgres(url: string, schema: string, options: DatabaseOptions): Db {
   const pool = new pg.Pool({
     connectionString: url,
-    max: Number(process.env.DATABASE_POOL_SIZE || 5),
-    ssl: sslOption(),
+    max: options.poolSize,
+    ssl: options.ssl,
+    // Hosted databases: give up on a connection attempt after 15 s instead of hanging.
+    connectionTimeoutMillis: 15000,
+    idleTimeoutMillis: 30000,
   });
   pool.on("error", (e) => console.error("Database connection error:", e.message));
 
@@ -202,13 +213,18 @@ async function openPglite(where: string, schema: string): Promise<Db> {
   );
 }
 
-/** Opens the database named by DATABASE_URL and makes sure the schema exists. */
-export async function openDatabase(url: string, schema: string): Promise<Db> {
+/** Opens the database and makes sure the schema exists. */
+export async function openDatabase(url: string, schema: string, options: DatabaseOptions = defaultOptions()): Promise<Db> {
   schema = schemaName(schema);
   if (url.startsWith("pglite:")) return openPglite(url.slice(7), schema);
-  await ensureDatabase(url);
-  const db = openPostgres(url, schema);
-  await db.exec(`create schema if not exists "${schema}"`);
+  if (options.createDatabase) await ensureDatabase(url, options.ssl);
+  const db = openPostgres(url, schema, options);
+  try {
+    await db.exec(`create schema if not exists "${schema}"`);
+  } catch (e) {
+    await db.close().catch(() => {});
+    throw e;
+  }
   return db;
 }
 

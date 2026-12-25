@@ -16,7 +16,9 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i > -1 ? process.argv[i + 1] : fallback;
 };
-const BASE = arg("--base", "http://localhost:5173").replace(/\/$/, "");
+const BASE = arg("--base", "https://localhost:5173").replace(/\/$/, "");
+// The Vite dev server uses a self-signed certificate (@vitejs/plugin-basic-ssl): trust it on this PC only.
+if (/^https:\/\/(localhost|127\.0\.0\.1)[:/]/.test(BASE + "/")) process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
 // The old server only accepts POSTs whose Origin is its own address. Through the proxy, the
 // proxy rewrites it; when calling the backend directly we must send it ourselves.
 const ORIGIN = BASE;

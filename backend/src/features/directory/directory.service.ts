@@ -6,13 +6,6 @@ import type { Db } from "../../shared/database.ts";
 import { mobile } from "../../shared/validation.ts";
 import { directoryInput, type Person } from "./directory.schema.ts";
 
-export async function createDirectoryTables(db: Db) {
-  await db.exec(`CREATE TABLE IF NOT EXISTS directory(id TEXT PRIMARY KEY,kind TEXT,name TEXT,mobile TEXT,company TEXT,city TEXT,active INTEGER);
- CREATE UNIQUE INDEX IF NOT EXISTS directory_phone ON directory(kind,mobile) WHERE mobile<>'';
- CREATE UNIQUE INDEX IF NOT EXISTS directory_sku ON directory(lower(name)) WHERE kind='Item';
- ALTER TABLE directory ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT '';`);
-}
-
 export function listDirectory(db: Db) {
   return db.query<Person>("select * from directory order by name");
 }

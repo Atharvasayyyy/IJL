@@ -3,8 +3,7 @@
  * A stage of N days ends N working days after it starts (closed weekdays and holidays skipped);
  * the next stage starts on that end date. Dates are "YYYY-MM-DD".
  *
- * The old backend plans in working minutes (shop hours); this day-level version is what the
- * design shows. TODO: new backend — use the server's plan (getPlan) instead.
+ * Used in mock mode only. Live mode shows the server's plan (POST /plan, working minutes).
  */
 export interface WorkCalendar {
   off: number[];
@@ -33,6 +32,8 @@ export interface PlannedStage<S extends string = string> {
   days: number;
   start: string;
   end: string;
+  /** Duration as shown, e.g. "6 h" (default: "N days") */
+  label?: string;
 }
 
 export function planStages<S extends string>(

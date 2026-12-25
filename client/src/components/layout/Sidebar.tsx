@@ -59,6 +59,7 @@ const MASTER_LINKS = [
   { tab: "items", label: "Items" },
   { tab: "karigars", label: "Karigars" },
   { tab: "processes", label: "Processes" },
+  { tab: "order-types", label: "Order Types" },
   { tab: "users", label: "Users" },
 ];
 
