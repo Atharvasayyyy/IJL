@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+/* Design tokens from the Stitch designs */
+@theme {
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  --color-navy-50: #eef1f7;
+  --color-navy-100: #d5dbe8;
+  --color-navy-300: #8291b3;
+  --color-navy-500: #3a4a6e;
+  --color-navy-700: #253354;
+  --color-navy-800: #1e2a44; /* sidebar */
+  --color-navy-900: #151e31;
+
+  --color-gold-50: #fbf6e5;
+  --color-gold-100: #f5eac2;
+  --color-gold-300: #e0c66a;
+  --color-gold-500: #c9a227; /* accent */
+  --color-gold-600: #a9861b;
+  --color-gold-700: #846816;
+
+  --color-delay: #dc2626; /* red for delays */
+  --color-ontime: #16a34a; /* green for on time */
+
+  /* ---- Stitch design system tokens (same names as the Stitch exports) ----
+   * Radius mapping from Stitch → Tailwind v4: Stitch `rounded-sm` 4px = `rounded`,
+   * Stitch `rounded` 8px = `rounded-lg`, Stitch `rounded-md` 12px = `rounded-xl`,
+   * Stitch `rounded-lg` 16px = `rounded-2xl`. */
+  --font-mono: "Red Hat Mono Variable", "Red Hat Mono", ui-monospace, monospace;
+
+  --color-primary: #1e2a44;
+  --color-on-primary: #fafbfd;
+  --color-primary-container: #d5e3ff;
+  --color-on-primary-container: #0c1c32;
+  --color-accent: #c9a227;
+  --color-on-accent: #1e2a44;
+  --color-accent-container: #ffefce;
+  --color-on-accent-container: #3d2e00;
+  --color-background: #f3f5f8;
+  --color-on-background: #1e2a44;
+  --color-surface: #fafbfd;
+  --color-on-surface: #1e2a44;
+  --color-on-surface-variant: #505f79;
+  --color-surface-container-low: #eef1f6;
+  --color-surface-container: #e5e9f0;
+  --color-outline: #8291ad;
+  --color-outline-variant: #dce1ea;
+  --color-error: #cd4343;
+  --color-error-container: #ffedeb;
+  --color-on-error-container: #8f0d19;
+  --color-error-text: #b12a2e;
+  --color-success: #26844d;
+  --color-success-container: #c3ffce;
+  --color-on-success-container: #00391a;
+  --color-success-text: #006d38;
+  --color-delivered: #166534;
+  --color-on-delivered: #fafbfd;
+  --color-warning: #af6005;
+  --color-warning-container: #ffede3;
+  --color-on-warning-container: #4d2600;
+  --color-warning-text: #904d00;
+  --color-amber: #b45309;
+  --color-amber-container: #fef3c7;
+  --color-on-amber-container: #78350f;
+  --color-orange: #c2410c;
+  --color-orange-container: #ffedd5;
+  --color-on-orange-container: #7c2d12;
+  --color-info: #1d4ed8;
+  --color-info-container: #dbeafe;
+  --color-on-info-container: #1e3a8a;
+  --color-neutral-container: #edf0f5;
+  --color-on-neutral-container: #475569;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 12px;
+  --spacing-gutter-lg: 16px;
+  --spacing-gutter-xl: 24px;
+  --spacing-section: 24px;
+  --spacing-page-margin: 16px;
+
+  --text-display-lg: 36px;
+  --text-display-lg--line-height: 42px;
+  --text-display-lg--letter-spacing: -0.5px;
+  --text-display-lg--font-weight: 700;
+  --text-display-lg-mobile: 28px;
+  --text-display-lg-mobile--line-height: 34px;
+  --text-display-lg-mobile--letter-spacing: -0.25px;
+  --text-display-lg-mobile--font-weight: 700;
+  --text-headline-lg: 24px;
+  --text-headline-lg--line-height: 30px;
+  --text-headline-lg--letter-spacing: -0.2px;
+  --text-headline-lg--font-weight: 600;
+  --text-headline-lg-mobile: 20px;
+  --text-headline-lg-mobile--line-height: 26px;
+  --text-headline-lg-mobile--letter-spacing: -0.15px;
+  --text-headline-lg-mobile--font-weight: 600;
+  --text-title-lg: 18px;
+  --text-title-lg--line-height: 24px;
+  --text-title-lg--font-weight: 600;
+  --text-title-md: 16px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--font-weight: 600;
+  --text-body-lg: 15px;
+  --text-body-lg--line-height: 22px;
+  --text-body-lg--font-weight: 400;
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--font-weight: 400;
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0.1px;
+  --text-label-lg--font-weight: 600;
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0.2px;
+  --text-label-md--font-weight: 500;
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 14px;
+  --text-label-sm--letter-spacing: 0.3px;
+  --text-label-sm--font-weight: 600;
+  --text-mono-md: 13px;
+  --text-mono-md--line-height: 18px;
+  --text-mono-md--letter-spacing: 0.2px;
+  --text-mono-md--font-weight: 600;
+
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
+}
+
+@layer base {
+  html {
+    @apply bg-slate-50 text-slate-800 antialiased;
+  }
+  body {
+    @apply font-sans;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}
+
+/* Job Card (A5): lay the sheet out at its 720px design width, then scale it to the
+   printable A5 width (148 mm − 2 × 8 mm margin = 132 mm ≈ 499 px → zoom 0.69). */
+@media print {
+  @page {
+    size: A5 portrait;
+    margin: 8mm;
+  }
+  .job-card-sheet {
+    width: 720px !important;
+    max-width: none !important;
+    zoom: 0.69;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border-color: #000000 !important;
+    break-inside: avoid;
+  }
+}
+
+/* Scan QR: gold beam sweeping the viewfinder */
+@keyframes scan-beam {
+  0%,
+  100% {
+    top: 12%;
+  }
+  50% {
+    top: 88%;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
