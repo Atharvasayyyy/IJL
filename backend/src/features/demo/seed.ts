@@ -100,26 +100,26 @@ const day = (offset: number) =>
 
 export async function seedDemo(store: Store) {
   const photos = await Promise.all(Array.from({ length: 5 }, (_, i) => samplePhoto(i)));
-  store.atomic(() => {
+  await store.atomic(async (store) => {
     // Users (demo mode signs everyone in as the Admin, so passwords are random).
     const admin = "Rajesh Mehta";
-    store.account({ name: admin, role: "Admin", mobile: "9000000301", pass: randomUUID() }, "");
-    store.account({ name: "Vishal Parmar", role: "Workshop", mobile: "9000000302", pass: randomUUID() }, "");
-    store.account({ name: "Priya Deshmukh", role: "Counter", mobile: "9000000303", pass: randomUUID() }, "");
+    await store.account({ name: admin, role: "Admin", mobile: "9000000301", pass: randomUUID() }, "");
+    await store.account({ name: "Vishal Parmar", role: "Workshop", mobile: "9000000302", pass: randomUUID() }, "");
+    await store.account({ name: "Priya Deshmukh", role: "Counter", mobile: "9000000303", pass: randomUUID() }, "");
 
     // Settings with the design's lead times.
-    const { settings, version } = store.config();
-    store.setup(designSettings(settings), version);
-    const cfg = store.config();
+    const { settings, version } = await store.config();
+    await store.setup(designSettings(settings), version);
+    const cfg = await store.config();
 
     // Masters.
     for (const [name, company, mobile, city] of CUSTOMERS)
-      store.savePerson({ kind: "Customer", name, company, mobile, city });
-    const karigars = KARIGARS.map(
-      ([name, company, mobile, city]) =>
-        name + " · " + store.savePerson({ kind: "Karigar", name, company, mobile, city }).slice(0, 6),
-    );
-    const items = ITEMS.map(([name, category]) => store.savePerson({ kind: "Item", name, category }));
+      await store.savePerson({ kind: "Customer", name, company, mobile, city });
+    const karigars: string[] = [];
+    for (const [name, company, mobile, city] of KARIGARS)
+      karigars.push(name + " · " + (await store.savePerson({ kind: "Karigar", name, company, mobile, city })).slice(0, 6));
+    const items: string[] = [];
+    for (const [name, category] of ITEMS) items.push(await store.savePerson({ kind: "Item", name, category }));
 
     const book = (i: number, cust: number, item: string, type: string, touch: string, due: string, start: string) =>
       store.create(
@@ -147,8 +147,8 @@ export async function seedDemo(store: Store) {
       );
 
     // Moves an order forward `stages` times (issue + receive), never past now.
-    const advance = (no: string, stages: number, start: string, perStage: number, i: number) => {
-      const o = store.get(no);
+    const advance = async (no: string, stages: number, start: string, perStage: number, i: number) => {
+      const o = await store.get(no);
       let at = start;
       for (let p = 0; p < stages; p++) {
         at = addWork(at, perStage, cfg.settings.calendar);
@@ -162,29 +162,29 @@ export async function seedDemo(store: Store) {
     };
 
     // 14 open orders → JW24001 … JW24014.
-    OPEN.forEach(([cust, item, type, touch, stageAt, dueIn], i) => {
+    for (const [i, [cust, item, type, touch, stageAt, dueIn]] of OPEN.entries()) {
       const steps = cfg.settings.types.find((t) => t.id === type)!.route.length;
       const target = stageAt === "delivery" ? steps : Math.min(stageAt, steps);
       // Book a few days back, then space the stage moves so the order reached its current
       // stage recently: 2, 6.5 or 15 working hours ago (the last one shows as late at its stage).
       const start = day(target ? -(target + 2) : -1) + "T10:00";
-      const no = book(i, cust, item, type, touch, day(dueIn), start);
+      const no = await book(i, cust, item, type, touch, day(dueIn), start);
       const margin = [120, 390, 900][i % 3]!;
       const perStage = target ? Math.max(60, Math.floor((work(start, now(), cfg.settings.calendar) - margin) / target) - 20) : 0;
-      const { o } = advance(no, target, start, perStage, i);
+      const { o } = await advance(no, target, start, perStage, i);
       if (i === 9) change(o, { op: "hold", reason: "Waiting for design approval" }, admin, o.history.at(-1)!.at);
-      store.save(o);
-    });
+      await store.save(o);
+    }
 
     // 30 delivered orders over the last two months (history for reports and the forecast).
     for (let i = 0; i < 30; i++) {
       const [cust, item, type, touch] = OPEN[i % OPEN.length]!;
       const steps = cfg.settings.types.find((t) => t.id === type)!.route.length;
       const start = day(-60 + i) + "T10:00";
-      const no = book(i + 20, cust, item, type, touch, day(-60 + i + 14), start);
-      const { o, at } = advance(no, steps, start, 420 + (i % 5) * 55, i);
+      const no = await book(i + 20, cust, item, type, touch, day(-60 + i + 14), start);
+      const { o, at } = await advance(no, steps, start, 420 + (i % 5) * 55, i);
       if (o.index === steps && !o.sent) change(o, { op: "deliver", reason: "Collected · slip signed" }, admin, at);
-      store.save(o);
+      await store.save(o);
     }
   });
 }

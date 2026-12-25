@@ -14,11 +14,13 @@ export const orderRoutes: Route[] = [
     method: "POST",
     path: "/estimate",
     skip: ({ user }) => !["Admin", "Counter"].includes(user.role),
-    handle: ({ store, body, send }) => send(assessBooking(store.config().settings, body, store.list(), now())),
+    handle: async ({ store, body, send }) =>
+      send(assessBooking((await store.config()).settings, body, await store.list(), now())),
   },
   {
     method: "POST",
     path: "/plan",
-    handle: ({ store, body, send }) => send(plan(store.config().settings, z.string().parse(body.type), now())),
+    handle: async ({ store, body, send }) =>
+      send(plan((await store.config()).settings, z.string().parse(body.type), now())),
   },
 ];

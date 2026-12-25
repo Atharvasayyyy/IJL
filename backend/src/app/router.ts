@@ -59,7 +59,7 @@ export function createHandler(store: Store, sessions: Sessions, config: AppConfi
       const open = pick(ROUTES.filter((r) => r.public));
       if (open) return await open.handle(ctx);
 
-      const user = currentUser(req, store, sessions, token, config.demo);
+      const user = await currentUser(req, store, sessions, token, config.demo);
       if (!user) return send({ error: "Sign in" }, 401);
       ctx.user = user;
 

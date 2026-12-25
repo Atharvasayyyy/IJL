@@ -10,7 +10,7 @@ export const qrRoutes: Route[] = [
     method: "GET",
     path: /^\/qr\/JW[0-9]+$/,
     async handle({ store, path, send }) {
-      const order = store.get(path.slice(4)); // throws "Order not found"
+      const order = await store.get(path.slice(4)); // throws "Order not found"
       send(await QRCode.toBuffer("JW:" + order.no, { width: 260, margin: 4 }), 200, "image/png");
     },
   },

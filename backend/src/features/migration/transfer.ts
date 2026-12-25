@@ -38,20 +38,16 @@ const source = z
 export async function transfer(db: Store, rows: unknown, commit = false) {
   const batch = z.array(source).min(1).max(100).parse(rows);
   const token = new Set<string>();
-  const { settings, version } = db.config(),
+  const { settings, version } = await db.config(),
     today = now();
   const validated = await Promise.all(
     batch.map(async (r) => {
       const legacy = r.legacy.toUpperCase();
-      if (
-        token.has(legacy) ||
-        db.db
-          .prepare("select 1 from jobs where source=? or no=?")
-          .get(legacy, legacy) ||
-        /^JW\d+$/i.test(legacy)
-      )
-        throw Error("Duplicate or reserved source number");
+      // Check the batch itself before waiting on the database (rows are checked in parallel).
+      if (token.has(legacy) || /^JW\d+$/i.test(legacy)) throw Error("Duplicate or reserved source number");
       token.add(legacy);
+      if (await db.db.one("select 1 from jobs where source=? or no=?", [legacy, legacy]))
+        throw Error("Duplicate or reserved source number");
       if (r.at > r.received || r.received > today)
         throw Error("Check booking and receipt times");
       const p = makeOrder(
@@ -76,10 +72,10 @@ export async function transfer(db: Store, rows: unknown, commit = false) {
   }[] = [];
   const dry = new Error("preview");
   try {
-    db.atomic(() => {
+    await db.atomic(async (db) => {
       for (const { r, legacy, jpg } of validated) {
-        const no = db.create({ ...r, version }, jpg, r.handler, r.at, legacy);
-        const o = db.get(no);
+        const no = await db.create({ ...r, version }, jpg, r.handler, r.at, legacy);
+        const o = await db.get(no);
         o.index =
           r.stage === "Delivery"
             ? o.steps.length
@@ -108,8 +104,8 @@ export async function transfer(db: Store, rows: unknown, commit = false) {
             r.received +
             " · earlier history unavailable",
         });
-        db.save(o);
-        db.log("migration", "import", no);
+        await db.save(o);
+        await db.log("migration", "import", no);
         receipt.push({
           source: legacy,
           order: no,

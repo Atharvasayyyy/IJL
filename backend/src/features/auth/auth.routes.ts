@@ -9,12 +9,12 @@ export const authRoutes: Route[] = [
     method: "POST",
     path: "/login",
     public: true,
-    handle({ body, store, sessions, res, config, send }) {
+    async handle({ body, store, sessions, res, config, send }) {
       // Demo mode has no passwords: every request is the sample admin, so any login "works".
       if (config.demo) return send({ ok: true, demo: true });
       const key = String(body.mobile).replace(/\D/g, "").slice(-10);
       if (!sessions.tryLogin(key)) return send({ error: "Try again after ten minutes" }, 429);
-      const id = store.login(body.mobile, body.pass);
+      const id = await store.login(body.mobile, body.pass);
       if (!id) return send({ error: "Check login details" }, 401);
       sessions.loginSucceeded(key);
       const sid = sessions.start(id);

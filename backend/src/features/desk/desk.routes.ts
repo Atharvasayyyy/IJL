@@ -7,6 +7,6 @@ export const deskRoutes: Route[] = [
   {
     method: "GET",
     path: "/desk",
-    handle: ({ store, user, config, send }) => send(store.view(user, config.demo)),
+    handle: async ({ store, user, config, send }) => send(await store.view(user, config.demo)),
   },
 ];

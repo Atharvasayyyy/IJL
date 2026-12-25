@@ -2,4 +2,6 @@ node_modules/
 data/
 *.sqlite*
 *.log
-.env*
+.env
+.env.*
+!.env.example

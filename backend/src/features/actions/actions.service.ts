@@ -19,7 +19,7 @@ import { saveUser } from "../users/users.service.ts";
 type Body = Record<string, unknown>;
 type Action = {
   roles: Role[];
-  run: (db: Db, user: User, body: Body, jpg: Buffer | null) => string;
+  run: (db: Db, user: User, body: Body, jpg: Buffer | null) => Promise<string>;
 };
 
 export const ACTIONS: Record<string, Action> = {
@@ -27,8 +27,8 @@ export const ACTIONS: Record<string, Action> = {
   "orders.move": { roles: ["Admin", "Counter", "Workshop"], run: (db, u, b) => moveOrder(db, b, u) },
   "settings.save": {
     roles: ["Admin"],
-    run: (db, _u, b) => {
-      saveSettings(db, b.settings, Number(b.version));
+    run: async (db, _u, b) => {
+      await saveSettings(db, b.settings, Number(b.version));
       return "settings";
     },
   },
@@ -36,21 +36,21 @@ export const ACTIONS: Record<string, Action> = {
   "users.save": { roles: ["Admin"], run: (db, u, b) => saveUser(db, b, u.id) },
 };
 
-export function createActionTables(db: Db) {
-  db.exec("CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, actor TEXT, result TEXT);");
+export async function createActionTables(db: Db) {
+  await db.exec("CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, actor TEXT, result TEXT);");
 }
 
 /** Runs an action and returns its result id (order no, record id …). */
 export function runAction(db: Db, u: User, name: string, b: Body, jpg: Buffer | null) {
-  return atomic(db, () => {
+  return atomic(db, async (tx) => {
     const key = z.uuid().parse(b.request);
-    const known = db.prepare("select result from requests where id=? and actor=?").get(key, u.id);
+    const known = await tx.one("select result from requests where id=? and actor=?", [key, u.id]);
     if (known) return String(known.result);
     const action = Object.hasOwn(ACTIONS, name) ? ACTIONS[name] : undefined;
     if (!action || !action.roles.includes(u.role)) throw Error("Access denied");
-    const id = action.run(db, u, b, jpg);
-    logAction(db, u.id, name, id);
-    db.prepare("insert into requests values(?,?,?)").run(key, u.id, id);
+    const id = await action.run(tx, u, b, jpg);
+    await logAction(tx, u.id, name, id);
+    await tx.run("insert into requests(id,actor,result) values(?,?,?)", [key, u.id, id]);
     return id;
   });
 }

@@ -74,7 +74,11 @@ export async function readBody(req: IncomingMessage): Promise<Body | null> {
 export function errorMessage(e: unknown) {
   const msg = e instanceof Error ? e.message : "";
   if (e instanceof z.ZodError) return e.issues.map((i) => i.path.join(".") + " · " + i.message).join(" / ");
-  if (msg.includes("UNIQUE")) return "This record already exists";
-  if (/SQL|ENOENT|sqlite|JSON|^Cannot|^TypeError/i.test(msg)) return "Could not complete request";
+  // Postgres error 23505 = unique constraint (same mobile, same item name …)
+  if ((e as { code?: string })?.code === "23505" || /duplicate key|UNIQUE/.test(msg)) return "This record already exists";
+  if ((e as { code?: string })?.code || /SQL|ENOENT|ECONN|ETIMEDOUT|relation|column|syntax|JSON|^Cannot|^TypeError/i.test(msg)) {
+    console.error(e); // database or server problem: log it, show a plain message
+    return "Could not complete request";
+  }
   return msg;
 }

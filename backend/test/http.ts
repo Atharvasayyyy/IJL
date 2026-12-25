@@ -7,9 +7,20 @@ import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import QRCode from "qrcode";
 import { once } from "node:events";
+import type { ChildProcess } from "node:child_process";
+
+/** Waits for the server's "IJPL CRM API · …" line (it first connects to and fills the database). */
+async function ready(child: ChildProcess) {
+  let out = "";
+  for await (const chunk of child.stdout!) {
+    out += chunk;
+    if (out.includes("IJPL CRM API")) return;
+  }
+  throw Error("Server stopped: " + out);
+}
 test(
   "password mode, origin protection, all five journeys, photos, logout and restart",
-  { timeout: 20000 },
+  { timeout: 60000 },
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "sample-workshop-"));
     const mobile = "0000000000",
@@ -22,7 +33,7 @@ test(
         ["--experimental-strip-types", resolve("src/server.ts")],
         {
           cwd: dir,
-          env: { PORT: port, ADMIN_MOBILE: mobile, ADMIN_PASSWORD: pass },
+          env: { PORT: port, ADMIN_MOBILE: mobile, ADMIN_PASSWORD: pass, DATABASE_URL: "pglite:" + join(dir, "db") },
           stdio: ["ignore", "pipe", "inherit"],
         },
       );
@@ -33,7 +44,7 @@ test(
     }
     let child = start(),
       cookie = "";
-    await once(child.stdout, "data");
+    await ready(child);
     async function request(path: string, body?: unknown, origin = url) {
       const r = await fetch(
         url + path,
@@ -110,7 +121,7 @@ test(
     child.kill();
     await once(child, "exit");
     child = start();
-    await once(child.stdout, "data");
+    await ready(child);
     assert.equal((await request("/login", { mobile, pass })).status, 200);
     assert.equal((await (await request("/desk")).json()).orders.length, 5);
   },
@@ -118,7 +129,7 @@ test(
 
 test(
   "demo staff views use server permissions and hide contacts, payment fields and proof",
-  { timeout: 15000 },
+  { timeout: 60000 },
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "roles-")),
       port = String(51000 + Math.floor(Math.random() * 9000)),
@@ -126,10 +137,10 @@ test(
     const child = spawn(
       process.execPath,
       ["--experimental-strip-types", resolve("src/server.ts"), "--demo"],
-      { cwd: dir, env: { PORT: port }, stdio: ["ignore", "pipe", "inherit"] },
+      { cwd: dir, env: { PORT: port, DATABASE_URL: "pglite:memory" }, stdio: ["ignore", "pipe", "inherit"] },
     );
     t.after(() => child.kill());
-    await once(child.stdout, "data");
+    await ready(child);
     for (const role of ["Viewer", "Workshop", "Counter", "Admin"]) {
       const headers = {
         "x-preview-role": role,

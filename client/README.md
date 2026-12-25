@@ -4,13 +4,13 @@ React + Vite + TypeScript + Tailwind CSS v4 + React Router + TanStack Query + Re
 
 ## Run it
 
-1. Start the backend (separate terminal; see [../backend/README.md](../backend/README.md)):
+1. Start the backend (separate terminal). It needs a Supabase `DATABASE_URL` in `backend/.env`.
+   See the main [README](../README.md) for the Supabase steps.
    ```
    cd ijpl-crm/backend
    npm install           # first time only
    npm run dev           # http://127.0.0.1:4178, sample data, always signed in as Admin
    ```
-   Backend on another port? Start this app with `BACKEND=http://127.0.0.1:<port> npm run dev`.
 2. Start this app:
    ```
    cd ijpl-crm/client
@@ -18,9 +18,14 @@ React + Vite + TypeScript + Tailwind CSS v4 + React Router + TanStack Query + Re
    npm run dev           # http://localhost:5173
    ```
 
-**Without a backend (design preview, Vercel):** `VITE_DATA=mock npm run dev` uses the
-built-in sample data in `src/mocks/`. The live app fills those same lists from `/desk`
-(`src/data/`), so pages work the same in both modes.
+**Settings (optional):** copy `.env.example` to `.env`.
+- `BACKEND` is the backend address, if it isn't `http://127.0.0.1:4178`. For example, use port 4179
+  for the real-data server (`npm start` in backend).
+- `VITE_DATA=mock` uses the built-in sample data in `src/mocks/` and needs no backend
+  (design preview, Vercel). The live app fills those same lists from `/desk` (`src/data/`), so the
+  pages work the same in both modes.
+
+The frontend never talks to Supabase directly: all data goes through the backend.
 
 Other scripts: `npm run typecheck`, `npm run build`, `npm run preview`.
 
@@ -56,4 +61,4 @@ move.mutate({ no: o.no, rev: o.rev, op: "issue" }, {
 ```
 After every successful write, `["desk"]` is invalidated so all pages refresh.
 
-See `TODO_BACKEND.md` for what the old backend can't do yet.
+See `TODO_BACKEND.md` for what is still sample-only.

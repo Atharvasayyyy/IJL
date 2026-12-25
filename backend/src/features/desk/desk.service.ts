@@ -16,9 +16,9 @@ import { readSettings } from "../settings/settings.service.ts";
 import type { User } from "../users/users.schema.ts";
 import { listUsers } from "../users/users.service.ts";
 
-export function buildDesk(db: Db, u: User, demo: boolean) {
+export async function buildDesk(db: Db, u: User, demo: boolean) {
   const at = now(),
-    jobs = listOrders(db),
+    jobs = await listOrders(db),
     past = jobs.filter((j) => j.delivered);
   const privateView = ["Admin", "Counter"].includes(u.role);
 
@@ -41,7 +41,7 @@ export function buildDesk(db: Db, u: User, demo: boolean) {
       : {}),
   }));
 
-  const people = listDirectory(db)
+  const people = (await listDirectory(db))
     .filter((p) => u.role === "Admin" || (p.active && (p.kind !== "Customer" || privateView)))
     .map((p) => (privateView ? p : { ...p, mobile: "", company: "", city: "" }));
 
@@ -49,10 +49,10 @@ export function buildDesk(db: Db, u: User, demo: boolean) {
     at,
     demo,
     me: u,
-    ...readSettings(db),
+    ...(await readSettings(db)),
     orders,
     people,
-    users: u.role === "Admin" ? listUsers(db) : [],
-    audit: u.role === "Admin" ? recentAudit(db) : [],
+    users: u.role === "Admin" ? await listUsers(db) : [],
+    audit: u.role === "Admin" ? await recentAudit(db) : [],
   };
 }

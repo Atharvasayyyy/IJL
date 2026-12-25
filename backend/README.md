@@ -2,19 +2,22 @@
 
 The server behind the React app in `../client`. It is the old `indian-jewelcast-oms` backend,
 moved here and reorganised **feature by feature**, so each part of the business lives in one folder.
-Its behaviour is unchanged (the old test suite still passes), with a few additions for the new
-design: item **category**, user **permissions**, and archiving records instead of deleting them.
+Data is stored in **Supabase (PostgreSQL)**.
 
-- Node.js **22 or newer**. TypeScript runs directly (`--experimental-strip-types`), so there is no build step.
-- Database: SQLite through Node's built-in `node:sqlite`, stored in `./data/`.
-- Photos are resized with `sharp`. Job card QR codes are drawn with `qrcode`.
+- Node.js **22.18 or newer**. TypeScript runs directly (`--experimental-strip-types`), so there is no build step.
+- Database: Supabase Postgres through the `pg` driver. Tables are created automatically on start.
+- Photos are resized with `sharp` and stored in the database. Job card QR codes are drawn with `qrcode`.
+- Settings are read from `backend/.env` (copy [`.env.example`](.env.example)).
+
+Supabase setup, step by step: see the main [README](../README.md#2-set-up-supabase-once).
 
 ## Run it
 
 ```bash
 cd backend
+cp .env.example .env   # then paste your Supabase DATABASE_URL into .env
 npm install
-npm run dev        # demo: sample data on http://127.0.0.1:4178, no password (always the sample Admin)
+npm run dev            # sample data on http://127.0.0.1:4178, no password (always the sample Admin)
 ```
 
 Then start the frontend in another terminal: `cd client && npm run dev`. Vite forwards the API
@@ -22,22 +25,43 @@ calls to port 4178.
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Demo mode with sample orders, customers and users (`data/sample.sqlite`). Delete that file to get fresh sample data. |
-| `npm start` | Real mode on port 4179 (`data/workshop.sqlite`). Real sign-in with mobile + password. |
-| `npm test` | Runs the tests in `test/`. |
+| `npm run dev` | Sample mode: fictional orders, customers and users in the **`demo` schema** of your Supabase database. |
+| `npm run dev:offline` | The same sample mode without Supabase (local PGlite database in `data/offline`). |
+| `npm start` | Real mode on port 4179, **`public` schema**. Real sign-in with mobile + password. |
+| `npm run reset-demo` | Deletes the `demo` schema. The next `npm run dev` adds fresh sample data. |
+| `npm test` | Runs the tests in `test/` (in-memory Postgres; no Supabase needed). |
 | `npm run check` | Type-checks the code. |
-| `npm run maintenance -- backup <file>` | Copies the real database. `check` / `apply` import orders from JSON (`src/features/migration/cli.ts`). |
+| `npm run maintenance -- backup <file.json>` | Saves all tables (with photos) to one JSON file. |
+| `npm run maintenance -- restore <file.json>` | Loads a backup into an **empty** schema (set `DB_SCHEMA` to choose which). |
+| `npm run maintenance -- check / apply <orders.json>` | Imports active orders from the old system (preview first, then apply with the digest). |
 
-### Settings (environment variables)
+### Settings (`backend/.env`)
 
 | Variable | Meaning |
 |---|---|
-| `PORT` | Port to listen on. Default 4178 in demo mode, 4179 otherwise. |
-| `DATA_DIR` | Folder for the database files. Default `./data`. |
-| `ADMIN_NAME`, `ADMIN_MOBILE`, `ADMIN_PASSWORD` | Creates the first admin when a real database is new. |
+| `DATABASE_URL` | **Required.** Supabase connection string (Session pooler, port 5432). |
+| `DB_SCHEMA` | Postgres schema. Default `demo` for `npm run dev`, `public` for `npm start`. |
+| `DATABASE_POOL_SIZE` | Max database connections (default 5). |
+| `DATABASE_SSL` | `require` (default, needed by Supabase) or `off` for a local Postgres. |
+| `ADMIN_NAME`, `ADMIN_MOBILE`, `ADMIN_PASSWORD` | Creates the first admin when the real schema has no users. |
+| `PORT` | Port. Default 4178 in sample mode, 4179 otherwise. |
+| `HOST` | Address to listen on. Default `127.0.0.1`; `0.0.0.0` on a hosting service. |
 | `PUBLIC_ORIGIN` | The public `https://` address when deployed (turns on secure cookies). |
 
-If you use another port, tell the frontend: `BACKEND=http://127.0.0.1:<port> npm run dev` in `client/`.
+If you use another port, tell the frontend: `BACKEND=http://127.0.0.1:<port>` in `client/.env`.
+
+### How the database code works
+
+- `src/shared/database.ts` opens the connection (a `pg` pool for Supabase, or PGlite for tests
+  and offline mode).
+  - It gives every feature the same small interface: `query`, `one`, `run`, `exec` and `transaction`.
+  - SQL is written with `?` placeholders, which are converted to Postgres `$1, $2 …`.
+- Each feature service creates its own tables (`create…Tables`, using `CREATE TABLE IF NOT EXISTS`)
+  and holds its own SQL.
+- Every change runs in one transaction (`features/actions/actions.service.ts`). A Postgres
+  advisory lock lets one change happen at a time, so order numbers, revisions and "same request
+  twice" checks stay correct.
+- Sign-in sessions are kept in memory (8 hours). Restarting the server signs everyone out.
 
 ## Folder layout
 
@@ -45,14 +69,14 @@ If you use another port, tell the frontend: `BACKEND=http://127.0.0.1:<port> npm
 src/
   server.ts              Entry point: opens the database, seeds demo data, starts the HTTP server
   app/                   Plumbing shared by every feature
-    config.ts            Reads PORT, DATA_DIR, --demo ...
+    config.ts            Reads .env settings: DATABASE_URL, PORT, --demo ...
     http.ts              Route type, security headers, JSON send, body reader
     router.ts            Checks host + origin, finds the signed-in user, sends the request to a feature
-    store.ts             One object that opens the database and gives access to every feature's data
+    store.ts             One object that connects to the database and gives access to every feature's data
   shared/                Small helpers used by several features
     validation.ts        Common zod rules (mobile number, decimals, labels ...)
     time.ts              Working-hours calendar (10:00 to 21:00, Sunday off)
-    database.ts          Opening SQLite, transactions, adding columns
+    database.ts          Supabase / Postgres connection, queries, transactions
   features/
     auth/                Sign in / sign out, sessions (8 h), login rate limit, "who is calling"
     desk/                GET /desk: everything the app needs in one response
@@ -65,7 +89,7 @@ src/
     qr/                  GET /qr/JW...: job card QR image
     audit/               History of who changed what
     demo/                Sample data for `npm run dev`
-    migration/           Backup and order import tools
+    migration/           Backup / restore (JSON) and order import tools
 test/                    Tests (node:test)
 ```
 
