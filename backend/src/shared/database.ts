@@ -1,9 +1,11 @@
 /**
- * Database: PostgreSQL on Supabase (through the `pg` driver).
+ * Database: PostgreSQL installed on this computer (through the `pg` driver).
  *
- *   DATABASE_URL=postgresql://...supabase.com:5432/postgres   → Supabase (normal use)
- *   DATABASE_URL=pglite:memory  or  pglite:./data/local        → PGlite, a Postgres that runs
- *                                                                inside Node (tests / offline only)
+ *   DATABASE_URL=postgresql://postgres:PASSWORD@localhost:5432/ijpl_crm   → local PostgreSQL (normal use)
+ *   DATABASE_URL=pglite:memory  or  pglite:./data/local                   → PGlite, a Postgres that runs
+ *                                                                           inside Node (tests / offline only)
+ *
+ * The database (e.g. "ijpl_crm") is created automatically when it does not exist yet.
  *
  * All tables live in one Postgres schema: "public" for real data, "demo" for the sample data,
  * so `npm run dev` never touches the real orders.
@@ -59,13 +61,43 @@ const schemaName = (s: string) => {
 /** Any lock number works; it only has to be the same for every write. */
 const WRITE_LOCK = 7438;
 
-/** Supabase / any Postgres server. */
+/** Local PostgreSQL has no SSL. Set DATABASE_SSL=require for a hosted Postgres that needs it. */
+const sslOption = () => (process.env.DATABASE_SSL === "require" ? { rejectUnauthorized: false } : false);
+
+/**
+ * Creates the database named in the URL when it is missing (first run on a fresh PostgreSQL).
+ * Connects to the built-in "postgres" database to do it.
+ */
+async function ensureDatabase(url: string) {
+  const probe = new pg.Client({ connectionString: url, ssl: sslOption() });
+  try {
+    await probe.connect();
+    return;
+  } catch (e) {
+    if ((e as { code?: string }).code !== "3D000") throw e; // 3D000 = database does not exist
+  } finally {
+    await probe.end().catch(() => {});
+  }
+  const target = new URL(url);
+  const name = decodeURIComponent(target.pathname.slice(1));
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw Error("Database name may use only letters, digits and _");
+  target.pathname = "/postgres";
+  const admin = new pg.Client({ connectionString: target.toString(), ssl: sslOption() });
+  await admin.connect();
+  try {
+    await admin.query(`create database "${name}"`);
+    console.log(`Created database "${name}".`);
+  } finally {
+    await admin.end();
+  }
+}
+
+/** PostgreSQL server (local install, or any hosted Postgres). */
 function openPostgres(url: string, schema: string): Db {
   const pool = new pg.Pool({
     connectionString: url,
     max: Number(process.env.DATABASE_POOL_SIZE || 5),
-    // Supabase requires SSL. Set DATABASE_SSL=off only for a local Postgres without SSL.
-    ssl: process.env.DATABASE_SSL === "off" ? false : { rejectUnauthorized: false },
+    ssl: sslOption(),
   });
   pool.on("error", (e) => console.error("Database connection error:", e.message));
 
@@ -174,6 +206,7 @@ async function openPglite(where: string, schema: string): Promise<Db> {
 export async function openDatabase(url: string, schema: string): Promise<Db> {
   schema = schemaName(schema);
   if (url.startsWith("pglite:")) return openPglite(url.slice(7), schema);
+  await ensureDatabase(url);
   const db = openPostgres(url, schema);
   await db.exec(`create schema if not exists "${schema}"`);
   return db;

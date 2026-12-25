@@ -1,7 +1,7 @@
 # IJPL CRM client: rules for building pages
 
 React + Vite + TS + Tailwind v4 frontend for the backend in `../backend` (the old
-`indian-jewelcast-oms` code, reorganised feature by feature, data in Supabase Postgres; demo: `npm run dev` →
+`indian-jewelcast-oms` code, reorganised feature by feature, data in PostgreSQL; demo: `npm run dev` →
 http://127.0.0.1:4178). **Never modify `../../indian-jewelcast-oms`** itself. All server calls stay in
 `src/api/`. Live data reaches the pages through `src/data/` (fills the `src/mocks/` lists from
 `/desk`; writes in `src/data/writes.ts`). `VITE_DATA=mock` runs without a backend.

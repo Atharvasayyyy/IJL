@@ -3,8 +3,9 @@
  * see .env.example).
  *
  *   --demo            sample data, no password (every request is the sample Admin)
- *   --offline         no Supabase: a local Postgres (PGlite) in ./data/offline, for trying the app
- *   DATABASE_URL      Supabase Postgres connection string (required)
+ *   --offline         no PostgreSQL install needed: PGlite in ./data/offline, for a quick try
+ *   DATABASE_URL      PostgreSQL connection string (required), e.g.
+ *                     postgresql://postgres:PASSWORD@localhost:5432/ijpl_crm
  *   DB_SCHEMA         Postgres schema for the tables. Default "demo" with --demo, else "public"
  *   PORT              default 4178 in demo, 4179 otherwise
  *   HOST              address to listen on. Default 127.0.0.1; use 0.0.0.0 on a hosting service
@@ -23,8 +24,11 @@ const offline = process.argv.includes("--offline");
 const databaseUrl = offline ? "pglite:data/offline" : process.env.DATABASE_URL || "";
 if (!databaseUrl)
   throw Error(
-    "DATABASE_URL is missing. Copy backend/.env.example to backend/.env and paste your Supabase connection string.",
+    "DATABASE_URL is missing. Copy backend/.env.example to backend/.env and put your PostgreSQL password in it.",
   );
+
+if (/PUT-YOUR-POSTGRES-PASSWORD-HERE|your-postgres-password/.test(databaseUrl))
+  throw Error("Put your PostgreSQL password in DATABASE_URL in backend/.env (replace PUT-YOUR-POSTGRES-PASSWORD-HERE).");
 
 const schema = process.env.DB_SCHEMA || (demo ? "demo" : "public");
 if (demo && schema === "public") throw Error("Sample data must not go into the real schema (public)");

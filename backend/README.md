@@ -2,20 +2,20 @@
 
 The server behind the React app in `../client`. It is the old `indian-jewelcast-oms` backend,
 moved here and reorganised **feature by feature**, so each part of the business lives in one folder.
-Data is stored in **Supabase (PostgreSQL)**.
+Data is stored in **PostgreSQL** running on this computer.
 
 - Node.js **22.18 or newer**. TypeScript runs directly (`--experimental-strip-types`), so there is no build step.
-- Database: Supabase Postgres through the `pg` driver. Tables are created automatically on start.
+- Database: PostgreSQL through the `pg` driver. The database (`ijpl_crm`) and its tables are created automatically on start.
 - Photos are resized with `sharp` and stored in the database. Job card QR codes are drawn with `qrcode`.
 - Settings are read from `backend/.env` (copy [`.env.example`](.env.example)).
 
-Supabase setup, step by step: see the main [README](../README.md#2-set-up-supabase-once).
+PostgreSQL setup, step by step: see the main [README](../README.md#2-set-up-postgresql-once).
 
 ## Run it
 
 ```bash
 cd backend
-cp .env.example .env   # then paste your Supabase DATABASE_URL into .env
+cp .env.example .env   # then put your PostgreSQL password into DATABASE_URL
 npm install
 npm run dev            # sample data on http://127.0.0.1:4178, no password (always the sample Admin)
 ```
@@ -25,11 +25,11 @@ calls to port 4178.
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Sample mode: fictional orders, customers and users in the **`demo` schema** of your Supabase database. |
-| `npm run dev:offline` | The same sample mode without Supabase (local PGlite database in `data/offline`). |
+| `npm run dev` | Sample mode: fictional orders, customers and users in the **`demo` schema** of the `ijpl_crm` database. |
+| `npm run dev:offline` | The same sample mode without a PostgreSQL install (PGlite database in `data/offline`). |
 | `npm start` | Real mode on port 4179, **`public` schema**. Real sign-in with mobile + password. |
 | `npm run reset-demo` | Deletes the `demo` schema. The next `npm run dev` adds fresh sample data. |
-| `npm test` | Runs the tests in `test/` (in-memory Postgres; no Supabase needed). |
+| `npm test` | Runs the tests in `test/` (in-memory Postgres; your database is not touched). |
 | `npm run check` | Type-checks the code. |
 | `npm run maintenance -- backup <file.json>` | Saves all tables (with photos) to one JSON file. |
 | `npm run maintenance -- restore <file.json>` | Loads a backup into an **empty** schema (set `DB_SCHEMA` to choose which). |
@@ -39,10 +39,10 @@ calls to port 4178.
 
 | Variable | Meaning |
 |---|---|
-| `DATABASE_URL` | **Required.** Supabase connection string (Session pooler, port 5432). |
+| `DATABASE_URL` | **Required.** `postgresql://postgres:PASSWORD@localhost:5432/ijpl_crm` |
 | `DB_SCHEMA` | Postgres schema. Default `demo` for `npm run dev`, `public` for `npm start`. |
 | `DATABASE_POOL_SIZE` | Max database connections (default 5). |
-| `DATABASE_SSL` | `require` (default, needed by Supabase) or `off` for a local Postgres. |
+| `DATABASE_SSL` | `off` (default, local PostgreSQL) or `require` for a hosted Postgres that needs SSL. |
 | `ADMIN_NAME`, `ADMIN_MOBILE`, `ADMIN_PASSWORD` | Creates the first admin when the real schema has no users. |
 | `PORT` | Port. Default 4178 in sample mode, 4179 otherwise. |
 | `HOST` | Address to listen on. Default `127.0.0.1`; `0.0.0.0` on a hosting service. |
@@ -52,8 +52,8 @@ If you use another port, tell the frontend: `BACKEND=http://127.0.0.1:<port>` in
 
 ### How the database code works
 
-- `src/shared/database.ts` opens the connection (a `pg` pool for Supabase, or PGlite for tests
-  and offline mode).
+- `src/shared/database.ts` opens the connection: a `pg` pool for PostgreSQL, or PGlite for tests
+  and offline mode. It creates the database when it is missing.
   - It gives every feature the same small interface: `query`, `one`, `run`, `exec` and `transaction`.
   - SQL is written with `?` placeholders, which are converted to Postgres `$1, $2 …`.
 - Each feature service creates its own tables (`create…Tables`, using `CREATE TABLE IF NOT EXISTS`)
@@ -76,7 +76,7 @@ src/
   shared/                Small helpers used by several features
     validation.ts        Common zod rules (mobile number, decimals, labels ...)
     time.ts              Working-hours calendar (10:00 to 21:00, Sunday off)
-    database.ts          Supabase / Postgres connection, queries, transactions
+    database.ts          PostgreSQL connection, queries, transactions
   features/
     auth/                Sign in / sign out, sessions (8 h), login rate limit, "who is calling"
     desk/                GET /desk: everything the app needs in one response

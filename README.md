@@ -8,44 +8,37 @@ The stages are **CAD → CAM → Wax → Casting → Factory → Delivery**.
 |---|---|---|
 | Frontend | [`client/`](client/README.md) | React, Vite, TypeScript, Tailwind CSS |
 | Backend (API) | [`backend/`](backend/README.md) | Node.js 22+, TypeScript, zod |
-| Database | **Supabase** (PostgreSQL) | `pg` driver, tables created automatically |
+| Database | **PostgreSQL** on this computer | `pg` driver, database and tables created automatically |
 
 ```
- Browser ──► client (Vite, :5173) ──/desk, /action/…──► backend (:4178) ──SQL──► Supabase Postgres
+ Browser ──► client (Vite, :5173) ──/desk, /action/…──► backend (:4178) ──SQL──► PostgreSQL (localhost:5432)
                                                            │
                                        photos (JPEG) and QR codes are served by the backend
 ```
 
-The browser never connects to Supabase directly. Only the backend knows the database password.
+The browser never connects to the database directly. Only the backend knows the database password.
 
 ---
 
 ## 1. What you need
 
 - **Node.js 22.18 or newer** (`node -v`). Download it from https://nodejs.org.
-- A free **Supabase** account: https://supabase.com.
+- **PostgreSQL** (version 14 or newer; 18 is fine), installed on this computer.
 
-## 2. Set up Supabase (once)
+## 2. Set up PostgreSQL (once)
 
-1. Sign in at https://supabase.com/dashboard and click **New project**.
-   - Choose a name, for example `ijpl-crm`.
-   - Set a **database password** and save it somewhere safe. You will need it in step 4.
-   - Region: the one closest to the workshop, for example *South Asia (Mumbai)*.
-2. Wait until the project is ready (about 1 to 2 minutes).
-3. Click **Connect** at the top of the project page. Open the **Connection String** tab, and
-   under **Method** choose **Session pooler**. Copy the URI. It looks like:
-   ```
-   postgresql://postgres.abcdefghijklmnop:[YOUR-PASSWORD]@aws-0-ap-south-1.pooler.supabase.com:5432/postgres
-   ```
-4. Replace `[YOUR-PASSWORD]` with your database password.
-   - If the password contains `@ # / ? & %`, encode those characters (for example `@` becomes `%40`).
-     A password with only letters and numbers avoids this.
-   - Forgot the password? Go to Project Settings → Database → **Reset database password**.
+1. Install PostgreSQL from https://www.postgresql.org/download/windows/ (the EDB installer).
+   Already installed? Skip to step 2.
+   - Keep the default port **5432**.
+   - Choose a password for the **postgres** user and **write it down**. You need it in step 3.
+   - pgAdmin 4 is included. You can use it to look at the tables later.
+2. Make sure PostgreSQL is running:
+   - Windows: open *Services* and check that **postgresql-x64-…** says *Running*.
+   - Or run `pg_isready -h localhost -p 5432` (in `C:\Program Files\PostgreSQL\<version>\bin`).
+     It should print `accepting connections`.
 
-You don't need to create any tables. The backend creates them the first time it starts.
-
-> Use the **Session pooler** (port **5432**). The *Transaction pooler* (port 6543) does not
-> work with this app. The *Direct connection* also works, if your network supports IPv6.
+You don't need to create a database or any tables. On first start the backend creates the
+database `ijpl_crm` and all its tables.
 
 ## 3. Configure
 
@@ -54,11 +47,13 @@ cd backend
 cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
 ```
 
+(A `backend/.env` may already exist. Then just edit it.)
+
 Open `backend/.env` and fill in:
 
 | Setting | What to put |
 |---|---|
-| `DATABASE_URL` | The Supabase URI from step 2 (with your password) |
+| `DATABASE_URL` | `postgresql://postgres:YOUR-PASSWORD@localhost:5432/ijpl_crm`, using your postgres password from step 2. If the password contains `@ # / ? & %`, encode those characters (for example `@` becomes `%40`). |
 | `ADMIN_NAME`, `ADMIN_MOBILE`, `ADMIN_PASSWORD` | The first admin account for real use. Only used the first time `npm start` runs. The password needs at least 12 characters. |
 
 Every other setting is explained inside [`backend/.env.example`](backend/.env.example).
@@ -80,7 +75,7 @@ npm run dev          # open http://localhost:5173
 ```
 
 `npm run dev` in the backend is **sample mode**:
-- It fills a separate `demo` schema in your Supabase database with fictional orders, customers
+- It fills a separate `demo` schema in the `ijpl_crm` database with fictional orders, customers
   and staff.
 - You are always signed in as the sample Admin, *Rajesh Mehta*.
 - Real data is never touched.
@@ -97,10 +92,10 @@ Then point the frontend at it: in `client/.env` set `BACKEND=http://127.0.0.1:41
 `npm run dev` again. Sign in with `ADMIN_MOBILE` and `ADMIN_PASSWORD`. After that, add staff
 under **Masters → Users**.
 
-### Without Supabase (just to try it)
+### Without installing PostgreSQL (just to try it)
 
-- `npm run dev:offline` in `backend/` runs the sample mode on a local Postgres (PGlite) stored in
-  `backend/data/offline`. No account is needed.
+- `npm run dev:offline` in `backend/` runs the sample mode on PGlite, a small Postgres that runs
+  inside Node, stored in `backend/data/offline`.
 - `npm run dev` in `client/` with `VITE_DATA=mock` shows the screens with built-in sample data
   and no backend at all. This is what the Vercel preview uses.
 
@@ -108,7 +103,9 @@ under **Masters → Users**.
 
 ## 5. Where the data is stored
 
-In Supabase, open **Table Editor** and choose the schema `public` (real data) or `demo` (sample data).
+Database `ijpl_crm`, schema `public` (real data) or `demo` (sample data). To look at it, open
+**pgAdmin 4** → Servers → PostgreSQL → Databases → `ijpl_crm` → Schemas → `public` or `demo`
+→ Tables, or use `psql -U postgres -d ijpl_crm`.
 
 | Table | Contents |
 |---|---|
@@ -120,8 +117,8 @@ In Supabase, open **Table Editor** and choose the schema `public` (real data) or
 | `requests` | Request ids, so pressing Save twice never saves twice |
 | `audit` | Who did what, and when |
 
-**Backups:** Supabase keeps daily backups on paid plans (Database → Backups). You can also make
-your own file at any time:
+**Backups:** use the app's own backup file (below), or PostgreSQL's tool
+`pg_dump -U postgres -d ijpl_crm -f ijpl-backup.sql`.
 
 ```bash
 cd backend
@@ -148,10 +145,10 @@ ijpl-crm/
 │   ├── src/
 │   │   ├── server.ts       start here
 │   │   ├── app/            config, HTTP router, Store (access to every feature)
-│   │   ├── shared/         database connection (Supabase / Postgres), time, validation
+│   │   ├── shared/         database connection (PostgreSQL), time, validation
 │   │   └── features/       one folder per feature: auth, desk, orders, actions, settings,
 │   │                       users, directory, photos, qr, audit, demo, migration
-│   └── test/               automated tests (run without Supabase)
+│   └── test/               automated tests (use an in-memory Postgres)
 └── client/                 React app: see client/README.md
     ├── .env.example        frontend settings (optional)
     └── src/
@@ -166,11 +163,11 @@ ijpl-crm/
 
 | Where | Command | What it does |
 |---|---|---|
-| backend | `npm run dev` | Sample mode on Supabase (`demo` schema), port 4178 |
-| backend | `npm run dev:offline` | Sample mode without Supabase (local PGlite) |
-| backend | `npm start` | Real mode on Supabase (`public` schema), port 4179 |
+| backend | `npm run dev` | Sample mode (`demo` schema), port 4178 |
+| backend | `npm run dev:offline` | Sample mode without a PostgreSQL install (PGlite) |
+| backend | `npm start` | Real mode (`public` schema), port 4179 |
 | backend | `npm run reset-demo` | Deletes the `demo` schema (sample data only) |
-| backend | `npm test` | Automated tests (in-memory Postgres; no Supabase needed) |
+| backend | `npm test` | Automated tests (in-memory Postgres; your database is not touched) |
 | backend | `npm run check` | TypeScript check |
 | backend | `npm run maintenance -- …` | backup, restore, order import (see backend/README.md) |
 | client | `npm run dev` | Frontend with live data, http://localhost:5173 |
@@ -179,11 +176,13 @@ ijpl-crm/
 
 ## 9. Deploying
 
-- **Backend:** needs a Node.js host that runs continuously, for example Render, Railway, Fly.io
-  or a VPS. Vercel/Netlify serverless functions will not work.
+- **Backend:** needs a Node.js host that runs continuously and can reach a PostgreSQL database,
+  for example a VPS or Render/Railway with their Postgres. Vercel/Netlify serverless functions
+  will not work.
   - Install with `npm ci --omit=dev`, then run `npm start`.
   - Set the same variables as in `.env`, plus `HOST=0.0.0.0`, `PORT` (if the host gives one) and
     `PUBLIC_ORIGIN=https://your-domain`.
+  - If the hosted database needs SSL, add `DATABASE_SSL=require`.
   - The frontend and the backend must be served from the **same domain** (for example
     through a reverse proxy: `/desk`, `/action/*`, `/login` … go to the backend, everything else
     to `client/dist`). The sign-in cookie and the origin check rely on this.
@@ -195,9 +194,10 @@ ijpl-crm/
 | Message | Fix |
 |---|---|
 | `DATABASE_URL is missing` | Create `backend/.env` from `.env.example` (step 3). |
-| `Could not connect to the database: password authentication failed` | Wrong password in `DATABASE_URL`, or special characters not encoded. |
-| `… getaddrinfo ENOTFOUND` / `ENETUNREACH` | Use the **Session pooler** URI, not the Direct connection (which needs IPv6). |
-| `Could not connect … timeout` | The project may be paused (free projects pause after a week unused). Restore it in the Supabase dashboard. |
+| `Put your PostgreSQL password in DATABASE_URL` | Replace `PUT-YOUR-POSTGRES-PASSWORD-HERE` in `backend/.env` with your postgres password. |
+| `password authentication failed for user "postgres"` | Wrong password in `DATABASE_URL`, or special characters not encoded. Forgot it? If pgAdmin has it saved, set a new one there (Login/Group Roles → postgres → Definition). |
+| `connect ECONNREFUSED 127.0.0.1:5432` / `::1:5432` | PostgreSQL is not running: start the **postgresql-x64-…** service in Windows *Services*. Or it uses another port: fix the port in `DATABASE_URL`. |
+| `permission denied to create database` | The user in `DATABASE_URL` may not create databases. Use `postgres`, or create `ijpl_crm` yourself in pgAdmin. |
 | `New database: set ADMIN_MOBILE and ADMIN_PASSWORD` | First `npm start` on an empty database: add them to `.env`. |
 | Frontend says *Cannot reach the server* | The backend isn't running, or `BACKEND` in `client/.env` has the wrong port. |
 | `EADDRINUSE :4178` | Something else uses the port. Stop it, or set `PORT=4188` in `backend/.env` and `BACKEND=http://127.0.0.1:4188` in `client/.env`. |

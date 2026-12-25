@@ -1,6 +1,6 @@
 /**
  * Backup and restore of all workshop data as ONE JSON file.
- * (Supabase also keeps its own daily backups: Dashboard → Database → Backups.)
+ * (PostgreSQL's own tool works too: pg_dump -U postgres ijpl_crm > backup.sql)
  *
  * Photos are stored as base64 inside the file. Restore only works into an EMPTY schema,
  * so it can never overwrite live data.

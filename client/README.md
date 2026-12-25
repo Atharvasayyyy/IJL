@@ -4,8 +4,8 @@ React + Vite + TypeScript + Tailwind CSS v4 + React Router + TanStack Query + Re
 
 ## Run it
 
-1. Start the backend (separate terminal). It needs a Supabase `DATABASE_URL` in `backend/.env`.
-   See the main [README](../README.md) for the Supabase steps.
+1. Start the backend (separate terminal). It needs PostgreSQL running and your PostgreSQL
+   password in `DATABASE_URL` in `backend/.env`. See the main [README](../README.md).
    ```
    cd ijpl-crm/backend
    npm install           # first time only
@@ -25,7 +25,7 @@ React + Vite + TypeScript + Tailwind CSS v4 + React Router + TanStack Query + Re
   (design preview, Vercel). The live app fills those same lists from `/desk` (`src/data/`), so the
   pages work the same in both modes.
 
-The frontend never talks to Supabase directly: all data goes through the backend.
+The frontend never talks to the database directly: all data goes through the backend.
 
 Other scripts: `npm run typecheck`, `npm run build`, `npm run preview`.
 

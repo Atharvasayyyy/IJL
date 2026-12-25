@@ -1,7 +1,7 @@
 /**
  * Start here. `npm run dev` (sample data) or `npm start` (real data).
  *
- * Connects to the Supabase database, creates any missing tables, creates the first account if
+ * Connects to the PostgreSQL database (creating it on first run), creates any missing tables, creates the first account if
  * there is none, and starts the HTTP API (127.0.0.1 unless HOST is set). The React app (../client) talks to it
  * through the Vite dev proxy.
  */
@@ -14,7 +14,7 @@ import { seedDemo } from "./features/demo/seed.ts";
 
 const store = await Store.open(config.databaseUrl, config.schema).catch((e: Error) => {
   console.error("Could not connect to the database: " + e.message);
-  console.error("Check DATABASE_URL in backend/.env (see README.md → Supabase setup).");
+  console.error("Check that PostgreSQL is running and DATABASE_URL in backend/.env is right (see README.md).");
   process.exit(1);
 });
 
