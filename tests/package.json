@@ -1,0 +1,16 @@
+{
+  "name": "ijpl-crm-tests",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end and API tests for the IJPL CRM (test code only).",
+  "scripts": {
+    "test": "node --env-file=../backend/.env run-all.mjs"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "jsqr": "^1.4.0",
+    "pg": "^8.23.1",
+    "playwright": "^1.66.1",
+    "pngjs": "^7.0.0"
+  }
+}
