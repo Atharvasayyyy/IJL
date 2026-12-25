@@ -16,7 +16,9 @@ import {
   Video,
 } from "lucide-react";
 import { useSession } from "@/auth/useSession";
-import { StagePill, StatusBadge } from "@/components/ui";
+import { StagePill, StatusBadge, useToast } from "@/components/ui";
+import { LIVE } from "@/data/mode";
+import { moveBackLive, moveNextLive } from "@/data/writes";
 import { decodeQrFile, useQrCamera, type CameraState } from "@/hooks/useQrCamera";
 import { cn } from "@/lib/cn";
 import { useFilters } from "@/lib/filters";
@@ -81,6 +83,8 @@ export function ScanPage() {
   const [result, setResult] = useState<Result>({ kind: "idle" });
   const [lastScan, setLastScan] = useState<string | null>(null);
   const [moved, setMoved] = useState<Moved | null>(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
   const [typed, setTyped] = useState("");
   const [fileError, setFileError] = useState("");
   const [reading, setReading] = useState(false);
@@ -151,17 +155,39 @@ export function ScanPage() {
     setResult(fresh ? { kind: "found", scan: { ...fresh, order: { ...fresh.order } } } : { kind: "missing", no });
   };
 
-  const move = () => {
-    if (!scan || !next) return;
-    // TODO: new backend — moveOrder(no, rev, ...) (old backend: orders.move needs the order rev).
-    const before = mockMoveStage(scan.order.no, next, day);
+  const move = async () => {
+    if (!scan || !next || busy) return;
+    const before = { stage: scan.order.stage, status: scan.order.status };
+    if (LIVE) {
+      // Backend: orders.move "issue" + "receive" (needs the order's current rev).
+      setBusy(true);
+      try {
+        await moveNextLive(scan.order.no);
+      } catch (e) {
+        toast.error(e);
+        return;
+      } finally {
+        setBusy(false);
+      }
+    } else mockMoveStage(scan.order.no, next, day);
     setMoved({ no: scan.order.no, from: before.stage, to: next, status: before.status });
     refresh(scan.order.no);
   };
 
-  const undo = () => {
-    if (!moved || !scan) return;
-    mockMoveStage(moved.no, moved.from, day, moved.status);
+  const undo = async () => {
+    if (!moved || !scan || busy) return;
+    if (LIVE) {
+      // Backend: "rework" back to the previous stage, then "receive" it there.
+      setBusy(true);
+      try {
+        await moveBackLive(moved.no, moved.from);
+      } catch (e) {
+        toast.error(e);
+        return;
+      } finally {
+        setBusy(false);
+      }
+    } else mockMoveStage(moved.no, moved.from, day, moved.status);
     setMoved(null);
     refresh(moved.no);
   };
@@ -380,7 +406,8 @@ export function ScanPage() {
                   <button
                     type="button"
                     onClick={move}
-                    disabled={!canMove}
+                    disabled={!canMove || busy}
+                    aria-busy={busy}
                     title={canMove ? undefined : "Your role can't move orders"}
                     className="inline-flex h-12 w-full items-center justify-center gap-gutter-xs rounded-lg bg-accent px-gutter-lg text-on-accent shadow-sm transition-colors duration-100 hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
                   >

@@ -4,16 +4,22 @@
  */
 import type { Role } from "@/api";
 
-export const MOCK_USER = {
+export const MOCK_USER: { name: string; initials: string; title: string; role: Role; id: string } = {
   name: "Rajesh Mehta",
   initials: "RM",
   /** Job title shown under the name */
   title: "Workshop Admin",
   /** Permission role (drives what the menus show) */
-  role: "Admin" as Role,
+  role: "Admin",
+  id: "u1",
 };
 
 export const WORKSHOP_LABEL = "Mumbai Workshop • Unit 2";
 
 /** "Now" for the mock data set (IST). Real data will use the server time. */
-export const MOCK_NOW = "2026-12-18T15:35";
+export let MOCK_NOW = "2026-12-18T15:35";
+
+/** Live mode (src/data): the server time from /desk. */
+export function setMockNow(at: string) {
+  MOCK_NOW = at;
+}

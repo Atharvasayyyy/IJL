@@ -10,6 +10,7 @@ import type { Metal } from "@/api";
 import { ORDERS } from "./dashboard";
 import { CUSTOMERS, ORDER_TYPES } from "./newOrder";
 import { ARCHIVED_TYPES } from "./masters";
+import { LIVE } from "@/data/mode";
 
 export interface JobCardData {
   no: string;
@@ -40,6 +41,11 @@ const SAVED = new Map<string, JobCardData>();
 
 export function saveJobCard(card: JobCardData) {
   SAVED.set(card.no, card);
+}
+
+/** Live mode (src/data): forget all cards before refilling them from the server. */
+export function clearJobCards() {
+  SAVED.clear();
 }
 
 const STAFF = ["Vishal", "Asha", "Imran"]; // fictional first names
@@ -76,7 +82,8 @@ function sample(no: string): JobCardData | null {
 }
 
 export function getJobCard(no: string): JobCardData | null {
-  return SAVED.get(no) ?? sample(no);
+  // Live mode: every order comes from the server, so no made-up sample details.
+  return SAVED.get(no) ?? (LIVE ? null : sample(no));
 }
 
 export const orderTypeOf = (id: string) => ORDER_TYPES.find((t) => t.id === id) ?? ARCHIVED_TYPES.find((t) => t.id === id) ?? ORDER_TYPES[0]!;

@@ -1,8 +1,26 @@
-# TODO: things the old backend does not support
+# TODO: things the backend does not support yet
 
-The frontend talks to the **old backend** (`indian-jewelcast-oms`) through one adapter:
-`src/api/` (`client.ts`, `index.ts`, `types.ts`). When the new backend is ready, change
-those files. Pages and hooks should not need to change.
+## Update: the app is now connected to `../backend`
+
+The backend (the old `indian-jewelcast-oms` code, now in `ijpl-crm/backend`) is attached.
+In live mode (the default) `src/data/fromDesk.ts` fills the `src/mocks/` lists from `GET /desk`,
+and `src/data/writes.ts` sends the changes. **Rows below about these are now done in live mode:**
+
+- Login: real `POST /login` / `/logout`; `<AuthGuard>` is back; signed-in user comes from `desk.me`.
+- Top-bar date starts at the server date (`desk.at`); sidebar counters count `/desk` orders.
+- Dashboard summary cards, stage table, order mix, gauge and trend are computed from `/desk`
+  orders (gauge = on-time share of deliveries; trend = real monthly counts).
+- New Order saves with `orders.book` (photo uploaded, number assigned by the server).
+- Job Card reads the saved order and its photo (`/photo/:id`).
+- Scan QR: Move = `orders.move` issue + receive; Undo = `rework` back + receive.
+- Masters: customers / karigars / items saved with `directory.save` (item **category** is now
+  stored by the backend), delete = archive. Processes saved with `settings.save`. Users saved
+  with `users.save`, delete = deactivate, **permissions are stored** by the backend.
+- Reports use the live orders.
+
+Still mock or frontend-only: login screen extras (PIN, badge scan, "keep me signed in"),
+"Stage Late" delay days (1 day), and anything else in section B below.
+`VITE_DATA=mock` brings back the old in-memory sample mode (used for the Vercel deploy).
 
 Every item below has a matching `// TODO: new backend` comment in the code.
 

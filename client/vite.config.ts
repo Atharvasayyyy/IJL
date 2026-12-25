@@ -3,22 +3,22 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
 
-// The old backend (indian-jewelcast-oms, `npm run demo`).
-// Override with OLD_BACKEND=http://127.0.0.1:4179 to use a non-demo server (`npm start`).
-const BACKEND = process.env.OLD_BACKEND || "http://127.0.0.1:4178";
+// The backend in ../backend (`npm run dev` there = sample data on port 4178).
+// Override with BACKEND=http://127.0.0.1:4179 for the real-data server (`npm start` there).
+const BACKEND = process.env.BACKEND || process.env.OLD_BACKEND || "http://127.0.0.1:4178";
 
 const oldBackend: ProxyOptions = {
   target: BACKEND,
-  // Old server only accepts Host "127.0.0.1:4178" / "localhost:4178".
+  // The backend only accepts Host "127.0.0.1:<port>" / "localhost:<port>".
   changeOrigin: true,
   configure(proxy) {
-    // Old server rejects POSTs whose Origin is not its own address.
+    // The backend rejects POSTs whose Origin is not its own address.
     proxy.on("proxyReq", (proxyReq) => {
       proxyReq.setHeader("origin", BACKEND);
     });
   },
   // "/login" is also a page in this app. A browser navigation (HTML request)
-  // must get the React app, not the old server's JSON.
+  // must get the React app, not the backend's JSON.
   bypass(req) {
     if (req.method === "GET" && req.headers.accept?.includes("text/html"))
       return "/index.html";

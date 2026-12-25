@@ -20,6 +20,8 @@ import {
   useMastersVersion,
   type User,
 } from "@/mocks/masters";
+import { LIVE } from "@/data/mode";
+import { archiveUserLive, queuePermissionsSave, saveUserLive } from "@/data/writes";
 import { CARD, ConfirmDelete, Dialog, DialogFooter, EmptyRow, RowActions, Toolbar, isMobile, mobileText, normalizeMobile } from "./ui";
 
 /*
@@ -135,12 +137,22 @@ export function UsersTab() {
           )
         }
         onClose={() => setDeleting(null)}
-        onConfirm={() => {
-          // TODO: new backend — the old backend deactivates users (active: 0) instead of deleting.
-          USERS.splice(USERS.indexOf(deleting!), 1);
-          if (selectedId === deleting!.id) setSelectedId(SELF_USER_ID);
-          changed();
-          toast.success(`User ${deleting!.name} deleted`);
+        onConfirm={async () => {
+          const target = deleting!;
+          if (LIVE) {
+            // Backend: the login is deactivated (active: 0) and can't sign in any more.
+            try {
+              await archiveUserLive(target);
+            } catch (e) {
+              toast.error(e);
+              return;
+            }
+          } else {
+            USERS.splice(USERS.indexOf(target), 1);
+            changed();
+          }
+          if (selectedId === target.id) setSelectedId(SELF_USER_ID);
+          toast.success(`User ${target.name} deleted`);
           setDeleting(null);
         }}
       />
@@ -149,6 +161,7 @@ export function UsersTab() {
 }
 
 function PermissionsPanel({ user }: { user: User }) {
+  const toast = useToast();
   const locked = user.role === "Admin";
   const level = accessLevel(user.permissions);
   return (
@@ -195,6 +208,7 @@ function PermissionsPanel({ user }: { user: User }) {
                       if (op === "View" && !e.target.checked) Object.assign(row, { Create: false, Edit: false, Delete: false });
                       user.permissions = { ...user.permissions, [m]: row };
                       changed();
+                      if (LIVE) queuePermissionsSave(user, (err) => toast.error(err));
                     }}
                     className={cn("size-4 accent-primary", locked ? "cursor-not-allowed" : "cursor-pointer")}
                   />
@@ -248,14 +262,23 @@ function UserDialog({ editing, onClose, onSaved }: { editing: User | "new" | nul
   } = useForm<Form>({ resolver: zodResolver(schema), values: defaults });
   const role = watch("role");
 
-  const submit = handleSubmit((v) => {
+  const submit = handleSubmit(async (v) => {
     const mobile = normalizeMobile(v.mobile);
     // Users sign in with their mobile, so it must be unique.
     const clash = USERS.find((u) => u.mobile === mobile && u !== current);
     if (clash) return setError("mobile", { message: `This mobile already belongs to ${clash.name}` });
     if (isSelf && v.role !== "Admin") return setError("role", { message: "Keep your own admin account" });
-    // TODO: new backend — saveUser({ id, name, mobile, role, pass }). The password is not kept here.
-    if (current) {
+    if (LIVE) {
+      // Backend: POST /action/users.save (the password is stored hashed on the server).
+      const permissions = current && current.role === v.role ? current.permissions : defaultPermissions(v.role);
+      const u: User = { id: current?.id ?? "", name: v.name, mobile, role: v.role, permissions };
+      try {
+        u.id = await saveUserLive(u, !current, v.password);
+      } catch (e) {
+        return setError("name", { message: e instanceof Error ? e.message : "Could not save" });
+      }
+      onSaved(u, !current);
+    } else if (current) {
       const roleChanged = current.role !== v.role;
       Object.assign(current, { name: v.name, mobile, role: v.role });
       if (roleChanged) current.permissions = defaultPermissions(v.role);

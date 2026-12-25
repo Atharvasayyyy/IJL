@@ -6,6 +6,8 @@ import { useToast } from "@/components/ui";
 import { FieldError, Required, fieldClass, labelClass } from "@/components/new-order/styles";
 import { cn } from "@/lib/cn";
 import { ITEMS, ITEM_CATEGORIES, changed, newId, useMastersVersion, type Item, type ItemCategory } from "@/mocks/masters";
+import { LIVE } from "@/data/mode";
+import { archiveLive, saveItemLive } from "@/data/writes";
 import { CARD, ConfirmDelete, Dialog, DialogFooter, EmptyRow, RowActions, TD, TH, Toolbar } from "./ui";
 
 /* Items tab: name + category. Items appear in New Order's wholesale Item list. */
@@ -87,11 +89,21 @@ export function ItemsTab() {
           )
         }
         onClose={() => setDeleting(null)}
-        onConfirm={() => {
-          // TODO: new backend — the old backend only archives items (active: 0).
-          ITEMS.splice(ITEMS.indexOf(deleting!), 1);
-          changed();
-          toast.success(`Item ${deleting!.name} deleted`);
+        onConfirm={async () => {
+          const target = deleting!;
+          if (LIVE) {
+            // Backend: items are archived (active: 0), so old orders keep their item name.
+            try {
+              await archiveLive("Item", target);
+            } catch (e) {
+              toast.error(e);
+              return;
+            }
+          } else {
+            ITEMS.splice(ITEMS.indexOf(target), 1);
+            changed();
+          }
+          toast.success(`Item ${target.name} deleted`);
           setDeleting(null);
         }}
       />
@@ -109,12 +121,20 @@ function ItemDialog({ editing, onClose, onSaved }: { editing: Item | "new" | nul
     formState: { errors },
   } = useForm<Form>({ resolver: zodResolver(schema), values: defaults });
 
-  const submit = handleSubmit((v) => {
-    // Old backend: item names are unique, ignoring case.
+  const submit = handleSubmit(async (v) => {
+    // Backend rule: item names are unique, ignoring case.
     if (ITEMS.some((i) => i !== current && i.name.toLowerCase() === v.name.toLowerCase()))
       return setError("name", { message: "An item with this name already exists" });
-    // TODO: new backend — saveDirectory({ kind: "Item", name }); category is not stored by the old backend.
-    if (current) {
+    if (LIVE) {
+      // Backend: POST /action/directory.save (kind Item, with category)
+      const i: Item = { id: current?.id ?? "", ...v };
+      try {
+        i.id = await saveItemLive(i, !current);
+      } catch (e) {
+        return setError("name", { message: e instanceof Error ? e.message : "Could not save" });
+      }
+      onSaved(i, !current);
+    } else if (current) {
       Object.assign(current, v);
       changed();
       onSaved(current, false);

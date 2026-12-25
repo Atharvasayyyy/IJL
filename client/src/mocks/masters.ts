@@ -187,7 +187,11 @@ export interface User {
 const user = (id: string, name: string, mobile: string, role: Role): User => ({ id, name, mobile, role, permissions: defaultPermissions(role) });
 
 /** u1 is the signed-in mock user (src/mocks/session.ts). */
-export const SELF_USER_ID = "u1";
+export let SELF_USER_ID = "u1";
+/** Live mode (src/data): the signed-in user's id. */
+export function setSelfUserId(id: string) {
+  SELF_USER_ID = id;
+}
 export const USERS: User[] = [
   user("u1", "Rajesh Mehta", "9000000301", "Admin"),
   user("u2", "Vishal Parmar", "9000000302", "Workshop"),

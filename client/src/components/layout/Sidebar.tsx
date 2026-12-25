@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/cn";
 import { useSession } from "@/auth/useSession";
 import { ORDER_COUNTS } from "@/mocks/dashboard";
+import { useMastersVersion } from "@/mocks/masters";
 import { WORKSHOP_LABEL } from "@/mocks/session";
 
 /*
@@ -46,11 +47,11 @@ function NavItem({ to, icon: Icon, label, onNavigate }: { to: string; icon: Luci
   );
 }
 
-// TODO: new backend — counts come from mock data (old backend: count /desk orders).
+// Counts are filled from /desk in live mode (src/data/fromDesk.ts); read them at render time.
 const ORDER_LINKS = [
-  { status: "in-process", label: "In Process", count: ORDER_COUNTS.inProcess, pill: "bg-accent-container text-on-accent-container" },
-  { status: "delayed", label: "Delayed", count: ORDER_COUNTS.delayed, pill: "bg-error-container text-on-error-container" },
-  { status: "delivered", label: "Delivered", count: ORDER_COUNTS.delivered, pill: "bg-success-container text-on-success-container" },
+  { status: "in-process", label: "In Process", count: () => ORDER_COUNTS.inProcess, pill: "bg-accent-container text-on-accent-container" },
+  { status: "delayed", label: "Delayed", count: () => ORDER_COUNTS.delayed, pill: "bg-error-container text-on-error-container" },
+  { status: "delivered", label: "Delivered", count: () => ORDER_COUNTS.delivered, pill: "bg-success-container text-on-success-container" },
 ];
 
 const MASTER_LINKS = [
@@ -63,6 +64,7 @@ const MASTER_LINKS = [
 
 /** Navigation content. Used by the desktop sidebar and the mobile menu. */
 export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+  useMastersVersion(); // order counters follow /desk (live mode)
   const { can, canSeePage } = useSession();
   const { pathname, search } = useLocation();
   const [ordersOpen, setOrdersOpen] = useState(true);
@@ -121,7 +123,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                       className={cn(subClass(onOrders && status === l.status), "py-gutter-xs")}
                     >
                       <span>{l.label}</span>
-                      <span className={cn("rounded-full px-2 py-0.5 text-label-sm font-semibold tabular-nums", l.pill)}>{l.count}</span>
+                      <span className={cn("rounded-full px-2 py-0.5 text-label-sm font-semibold tabular-nums", l.pill)}>{l.count()}</span>
                     </Link>
                   ))}
                 </div>

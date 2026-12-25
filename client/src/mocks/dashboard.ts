@@ -22,13 +22,13 @@ export const SUMMARY = {
 
 /* ---------------- Process status (stage cards) ---------------- */
 
-export const STAGES = [
+export const STAGES: { id: string; label: string; inProcess: number; delayed: number }[] = [
   { id: "cad", label: "CAD", inProcess: 32, delayed: 5 },
   { id: "cam", label: "CAM", inProcess: 24, delayed: 3 },
   { id: "wax", label: "Wax", inProcess: 31, delayed: 4 },
   { id: "casting", label: "Casting", inProcess: 28, delayed: 6 },
   { id: "factory", label: "Factory", inProcess: 33, delayed: 4 },
-] as const;
+];
 
 /** Sidebar "Orders" counters */
 export const ORDER_COUNTS = { inProcess: 126, delayed: 22, delivered: 84 };
@@ -47,7 +47,7 @@ export const GAUGE: Record<GaugePeriod, { label: string; pct: number; delta: num
 /* ---------------- Order & output trend (monthly) ---------------- */
 // TODO: new backend — monthly aggregates (old backend has no reporting endpoint).
 
-export const TREND_YEAR = 2026;
+export let TREND_YEAR = 2026;
 export const TREND = [
   { month: "Jan", newOrders: 96, completed: 78, delayed: 14 },
   { month: "Feb", newOrders: 112, completed: 92, delayed: 16 },
@@ -63,7 +63,13 @@ export const TREND = [
   { month: "Dec", newOrders: 178, completed: 152, delayed: 15 },
 ];
 /** Month selected when the page opens (index into TREND) */
-export const TREND_DEFAULT_MONTH = 7;
+export let TREND_DEFAULT_MONTH = 7;
+
+/** Live mode (src/data): set from the server date. */
+export function setTrendPeriod(year: number, month: number) {
+  TREND_YEAR = year;
+  TREND_DEFAULT_MONTH = month;
+}
 
 /* ---------------- Upcoming & latest orders ---------------- */
 
@@ -102,7 +108,7 @@ export const DELAYED_STATUSES: OrderStatus[] = ["Overdue", "Stage Late"];
 /* ---------------- Order mix by type ---------------- */
 // Old backend: computable from /desk orders (typeName of open orders).
 
-export const ORDER_MIX = [
+export const ORDER_MIX: { type: string; orders: number; tone: string }[] = [
   { type: "Gold Casting Jobwork", orders: 62, tone: "bg-accent" },
   { type: "Gold Ready Wholesale", orders: 38, tone: "bg-primary" },
   { type: "Beads Casting Jobwork", orders: 27, tone: "bg-accent/70" },

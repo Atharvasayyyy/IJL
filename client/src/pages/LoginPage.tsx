@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -18,10 +18,14 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { ADMIN_CONTACT, LOGIN_SNAPSHOT, WORKSHOP_LABEL, mockSignIn } from "@/mocks/login";
+import { useQueryClient } from "@tanstack/react-query";
+import { ApiError, getDesk, login, setPreviewRole } from "@/api";
+import { DESK_KEY } from "@/hooks/useDesk";
+import { LIVE } from "@/data/mode";
 
 /*
  * Sign In page — Stitch design "IJPL CRM — Sign In".
- * FRONTEND ONLY: uses mockSignIn (src/mocks/login.ts). No backend calls.
+ * Live mode: signs in with the backend (POST /login). Mock mode: mockSignIn (src/mocks/login.ts).
  */
 
 const schema = z.object({
@@ -48,6 +52,8 @@ const inputClass = cn(
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const qc = useQueryClient();
   const [showPassword, setShowPassword] = useState(false);
   const [banner, setBanner] = useState<Banner>(null);
 
@@ -64,12 +70,24 @@ export function LoginPage() {
     async ({ staffId, password }) => {
       setBanner(null);
       try {
-        // TODO: new backend — real sign-in (old backend: login(mobile, pass) in src/api).
-        const who = await mockSignIn(staffId, password);
-        setBanner({ tone: "success", icon: CircleCheck, text: `Authenticated as ${who.name} • Opening Workshop Dashboard...` });
-        setTimeout(() => navigate("/dashboard", { replace: true }), 900);
+        let name: string;
+        if (LIVE) {
+          // Backend: POST /login (mobile + password), then load /desk to greet the user.
+          await login({ mobile: staffId, pass: password });
+          setPreviewRole(null);
+          name = (await qc.fetchQuery({ queryKey: DESK_KEY, queryFn: getDesk, staleTime: 0 })).me.name;
+        } else name = (await mockSignIn(staffId, password)).name;
+        setBanner({ tone: "success", icon: CircleCheck, text: `Authenticated as ${name} • Opening Workshop Dashboard...` });
+        const from = (location.state as { from?: string } | null)?.from;
+        setTimeout(() => navigate(from && from !== "/login" ? from : "/dashboard", { replace: true }), 900);
       } catch (e) {
-        setBanner({ tone: "error", icon: CircleAlert, text: e instanceof Error ? e.message : "Sign in failed." });
+        const text =
+          e instanceof ApiError && (e.status === 401 || e.status === 400)
+            ? "Check your Staff ID (10-digit mobile) and Password / PIN."
+            : e instanceof Error
+              ? e.message
+              : "Sign in failed.";
+        setBanner({ tone: "error", icon: CircleAlert, text });
         throw e; // keeps isSubmitSuccessful false
       }
     },

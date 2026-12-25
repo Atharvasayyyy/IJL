@@ -121,6 +121,8 @@ export interface Person {
   kind: PersonKind;
   /** 1 = active, 0 = archived */
   active: number;
+  /** Items only, e.g. "Rings" ("" otherwise) */
+  category?: string;
 }
 
 export interface User {
@@ -130,6 +132,8 @@ export interface User {
   mobile: string;
   role: Role;
   active: number;
+  /** JSON of the per-module rights from the Users design ("" = role defaults). Not enforced. */
+  permissions?: string;
 }
 
 /** One row of the audit log (Admin only, last 50). */
@@ -480,6 +484,8 @@ export interface SaveDirectoryInput {
   mobile?: string;
   company?: string;
   city?: string;
+  /** Items only */
+  category?: string;
   active?: number;
 }
 
@@ -492,4 +498,6 @@ export interface SaveUserInput {
   active?: number;
   /** 12+ characters; required on create, "" keeps current */
   pass?: string;
+  /** Module → { View, Create, Edit, Delete } (stored, not enforced) */
+  permissions?: Record<string, Record<string, boolean>>;
 }

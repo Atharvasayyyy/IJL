@@ -16,6 +16,9 @@ import {
   type OrderType,
   type Stage,
 } from "@/mocks/masters";
+import { LIVE } from "@/data/mode";
+import { refreshDesk } from "@/data/refresh";
+import { queueTypesSave, saveOrderTypesLive } from "@/data/writes";
 import { CARD, ConfirmDelete, Dialog, DialogFooter, EmptyRow, RowActions, TD, TH, Toolbar } from "./ui";
 
 /*
@@ -33,6 +36,8 @@ const rangeHint = (unit: DurationUnit) => `Whole number from 1 to ${DURATION_MAX
 
 /** Number + days/hours toggle, edited in place in the matrix. */
 function DurationCell({ type, stage }: { type: OrderType; stage: Stage }) {
+  const toast = useToast();
+  const onSaveError = (e: unknown) => toast.error(e);
   const value = type.durations[stage]!;
   const [text, setText] = useState(String(value.value));
   const [focused, setFocused] = useState(false);
@@ -62,6 +67,7 @@ function DurationCell({ type, stage }: { type: OrderType; stage: Stage }) {
           if (n !== null) {
             type.durations[stage] = { ...value, value: n };
             changed();
+            if (LIVE) queueTypesSave(onSaveError);
           }
         }}
         className="h-9 w-12 border-0 px-2 text-body-md text-on-surface tabular-nums focus:ring-0 focus:outline-none"
@@ -72,6 +78,7 @@ function DurationCell({ type, stage }: { type: OrderType; stage: Stage }) {
           const unit: DurationUnit = value.unit === "days" ? "hours" : "days";
           type.durations[stage] = { unit, value: Math.min(value.value, DURATION_MAX[unit]) };
           changed();
+          if (LIVE) queueTypesSave(onSaveError);
         }}
         aria-label={`${name}: switch to ${value.unit === "days" ? "hours" : "days"}`}
         title="Switch between days and hours"
@@ -165,11 +172,22 @@ export function ProcessesTab() {
           )
         }
         onClose={() => setDeleting(null)}
-        onConfirm={() => {
-          ORDER_TYPES.splice(ORDER_TYPES.indexOf(deleting!), 1);
-          ARCHIVED_TYPES.push(deleting!); // existing orders and job cards still show it
+        onConfirm={async () => {
+          const target = deleting!;
+          ORDER_TYPES.splice(ORDER_TYPES.indexOf(target), 1);
+          ARCHIVED_TYPES.push(target); // existing orders and job cards still show it
           changed();
-          toast.success(`${deleting!.label} deleted`);
+          if (LIVE) {
+            // Backend: the type is archived in the settings (active: false).
+            try {
+              await saveOrderTypesLive(ORDER_TYPES, ARCHIVED_TYPES);
+            } catch (e) {
+              toast.error(e);
+              await refreshDesk().catch(() => {});
+              return;
+            }
+          }
+          toast.success(`${target.label} deleted`);
           setDeleting(null);
         }}
       />
@@ -206,7 +224,7 @@ function ProcessDialog({ editing, onClose, onSaved }: { editing: OrderType | "ne
 
   const setStage = (s: Stage, patch: Partial<Draft["stages"][Stage]>) => setDraft((d) => ({ ...d, stages: { ...d.stages, [s]: { ...d.stages[s], ...patch } } }));
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTried(true);
     const label = draft.label.trim();
@@ -223,16 +241,26 @@ function ProcessDialog({ editing, onClose, onSaved }: { editing: OrderType | "ne
     const durations: Partial<Record<Stage, Duration>> = {};
     for (const s of on) durations[s] = { value: parseValue(draft.stages[s].text, draft.stages[s].unit)!, unit: draft.stages[s].unit };
     const fields = { label, durations, wholesale: draft.wholesale || undefined, silver: draft.silver || undefined };
+    let saved: OrderType;
     if (current) {
       Object.assign(current, fields);
-      changed();
-      onSaved(current, false);
+      saved = current;
     } else {
-      const t: OrderType = { id: newId("t"), ...fields };
-      ORDER_TYPES.push(t);
-      changed();
-      onSaved(t, true);
+      saved = { id: newId("t"), ...fields };
+      ORDER_TYPES.push(saved);
     }
+    changed();
+    if (LIVE) {
+      // Backend: order types live in the settings document (POST /action/settings.save).
+      try {
+        await saveOrderTypesLive(ORDER_TYPES, ARCHIVED_TYPES);
+      } catch (err) {
+        setErrors({ label: err instanceof Error ? err.message : "Could not save" });
+        await refreshDesk().catch(() => {});
+        return;
+      }
+    }
+    onSaved(saved, !current);
   };
 
   return (

@@ -4,17 +4,23 @@ React + Vite + TypeScript + Tailwind CSS v4 + React Router + TanStack Query + Re
 
 ## Run it
 
-1. Start the old backend (separate terminal):
+1. Start the backend (separate terminal; see [../backend/README.md](../backend/README.md)):
    ```
-   cd indian-jewelcast-oms
-   npm run demo          # http://127.0.0.1:4178, sample data, always signed in as Admin
+   cd ijpl-crm/backend
+   npm install           # first time only
+   npm run dev           # http://127.0.0.1:4178, sample data, always signed in as Admin
    ```
+   Backend on another port? Start this app with `BACKEND=http://127.0.0.1:<port> npm run dev`.
 2. Start this app:
    ```
    cd ijpl-crm/client
    npm install           # first time only
    npm run dev           # http://localhost:5173
    ```
+
+**Without a backend (design preview, Vercel):** `VITE_DATA=mock npm run dev` uses the
+built-in sample data in `src/mocks/`. The live app fills those same lists from `/desk`
+(`src/data/`), so pages work the same in both modes.
 
 Other scripts: `npm run typecheck`, `npm run build`, `npm run preview`.
 
@@ -23,7 +29,7 @@ every endpoint the app uses still answers with the shapes in `src/api/types.ts` 
 nothing). Building a new page? Follow [docs/PAGE_WIRING.md](docs/PAGE_WIRING.md).
 
 The Vite dev server proxies `/login /logout /desk /photo /qr /plan /estimate /action/*`
-to the old backend, so cookies (`sid`) work as same-origin.
+to the backend, so cookies (`sid`) work as same-origin.
 
 ## Where things live
 

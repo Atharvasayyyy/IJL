@@ -1,5 +1,7 @@
 import { createBrowserRouter, Navigate } from "react-router";
-import { RequireAction, RequirePage } from "@/auth/AuthGuard";
+import { AuthGuard, RequireAction, RequirePage } from "@/auth/AuthGuard";
+import { DeskSync } from "@/data/DeskSync";
+import { LIVE } from "@/data/mode";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { LoginPage } from "@/pages/LoginPage";
 import { DashboardPage } from "@/pages/DashboardPage";
@@ -23,9 +25,17 @@ const only = (page: Page, el: ReactNode) => <RequirePage page={page}>{el}</Requi
 export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   {
-    // FRONTEND-ONLY build: no <AuthGuard> (it loads /desk from the backend).
-    // TODO: new backend — wrap AppLayout in <AuthGuard> again when the API is connected.
-    element: <AppLayout />,
+    // Live mode: sign-in check + load /desk (backend in ../backend) before any page shows.
+    // Mock mode (VITE_DATA=mock): sample data only, no backend.
+    element: LIVE ? (
+      <AuthGuard>
+        <DeskSync>
+          <AppLayout />
+        </DeskSync>
+      </AuthGuard>
+    ) : (
+      <AppLayout />
+    ),
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
       { path: "dashboard", element: <DashboardPage /> },

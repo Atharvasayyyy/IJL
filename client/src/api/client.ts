@@ -50,7 +50,7 @@ export function setUnauthorizedHandler(fn: () => void) {
 /* ---------------- Core request ---------------- */
 
 const OFFLINE =
-  "Cannot reach the server. Is the old backend running (npm run demo on port 4178)?";
+  "Cannot reach the server. Is the backend running? (cd backend && npm run dev, port 4178)";
 
 export async function request<T>(path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};

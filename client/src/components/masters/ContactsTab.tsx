@@ -7,6 +7,8 @@ import { FieldError, Required, fieldClass, labelClass } from "@/components/new-o
 import { cn } from "@/lib/cn";
 import { ORDERS } from "@/mocks/dashboard";
 import { changed, newId, useMastersVersion, type Contact } from "@/mocks/masters";
+import { LIVE } from "@/data/mode";
+import { archiveLive, saveContactLive } from "@/data/writes";
 import { CARD, ConfirmDelete, Dialog, DialogFooter, EmptyRow, RowActions, TD, TH, Toolbar, isMobile, mobileText, normalizeMobile } from "./ui";
 
 /* Customers and Karigars tabs: same columns (name, company, mobile, city), same form. */
@@ -102,12 +104,22 @@ export function ContactsTab({ kind, list }: { kind: "Customer" | "Karigar"; list
           )
         }
         onClose={() => setDeleting(null)}
-        onConfirm={() => {
-          // TODO: new backend — the old backend only archives (active: 0); it has no delete.
-          const i = list.indexOf(deleting!);
-          if (i >= 0) list.splice(i, 1);
-          changed();
-          toast.success(`${kind} ${deleting!.name} deleted`);
+        onConfirm={async () => {
+          const target = deleting!;
+          if (LIVE) {
+            // Backend: no hard delete. The record is archived (active: 0) and hidden here.
+            try {
+              await archiveLive(kind, target);
+            } catch (e) {
+              toast.error(e);
+              return;
+            }
+          } else {
+            const i = list.indexOf(target);
+            if (i >= 0) list.splice(i, 1);
+            changed();
+          }
+          toast.success(`${kind} ${target.name} deleted`);
           setDeleting(null);
         }}
       />
@@ -140,13 +152,21 @@ function ContactDialog({
     formState: { errors },
   } = useForm<Form>({ resolver: zodResolver(schema), values: defaults });
 
-  const submit = handleSubmit((v) => {
+  const submit = handleSubmit(async (v) => {
     const mobile = normalizeMobile(v.mobile);
-    // Old backend: a mobile is unique within customers (and within karigars).
+    // Backend rule: a mobile is unique within customers (and within karigars).
     const clash = list.find((c) => c.mobile === mobile && c !== current);
     if (clash) return setError("mobile", { message: `This mobile already belongs to ${clash.name}` });
-    // TODO: new backend — saveDirectory({ kind, name, mobile, company, city }).
-    if (current) {
+    if (LIVE) {
+      // Backend: POST /action/directory.save
+      const c: Contact = { id: current?.id ?? "", name: v.name, company: v.company, mobile, city: v.city };
+      try {
+        c.id = await saveContactLive(kind, c, !current);
+      } catch (e) {
+        return setError("name", { message: e instanceof Error ? e.message : "Could not save" });
+      }
+      onSaved(c, !current);
+    } else if (current) {
       Object.assign(current, { name: v.name, company: v.company, mobile, city: v.city });
       changed();
       onSaved(current, false);

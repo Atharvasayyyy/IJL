@@ -18,6 +18,8 @@ import { planStages } from "@/lib/workdays";
 import { CUSTOMERS, GOLD_COLOURS, ITEMS, ORDER_TYPES, SHOP_CALENDAR, mockBookOrder, nextOrderNo, routeOf, stageDays } from "@/mocks/newOrder";
 import { useMastersVersion } from "@/mocks/masters";
 import { MOCK_USER } from "@/mocks/session";
+import { LIVE } from "@/data/mode";
+import { bookLive } from "@/data/writes";
 
 /*
  * New Order — Stitch design "New Order — IJPL Order Tracking CRM".
@@ -176,7 +178,30 @@ export function NewOrderPage() {
       return setError("mobile", { message: `This mobile belongs to ${owner.name}. Pick that customer or check the number.` });
 
     const itemLabel = ITEMS.find((i) => i.id === v.item)?.name;
-    const no = await mockBookOrder({
+    let no: string;
+    if (LIVE) {
+      // Backend: POST /action/orders.book (adds a new customer to the master, stores the photo).
+      try {
+        no = await bookLive({
+          typeId: type.id,
+          kind: v.kind,
+          reason: v.reason,
+          customer: v.customerName,
+          mobile: m,
+          weight: v.weight,
+          touch: v.touch,
+          advance: v.advance,
+          metal: v.metal,
+          owner: v.owner,
+          item: type.wholesale ? v.item : "",
+          due: delivery,
+          photo: v.photo!.dataUrl,
+        });
+      } catch (e) {
+        toast.error(e);
+        return;
+      }
+    } else no = await mockBookOrder({
       customer: v.customerName,
       item: itemLabel ?? type.label,
       touch: Math.round(Number(v.touch) * 100),

@@ -24,6 +24,7 @@ import {
   type ReportId,
   type ReportRow,
 } from "@/mocks/reports";
+import { useMastersVersion } from "@/mocks/masters";
 
 const TH = "px-gutter-md py-gutter-md text-label-sm text-on-surface-variant uppercase tracking-wider whitespace-nowrap";
 const TD = "px-gutter-md py-gutter-sm";
@@ -58,13 +59,18 @@ export function ReportsPage() {
   const raw = params.get("r") as ReportId | null;
   const id: ReportId = raw && REPORT_IDS.includes(raw) ? raw : "delayed";
 
-  const monthRange: Range = { from: today.slice(0, 8) + "01", to: today };
-  const [range, setRange] = useState<Range>(monthRange);
-  const [calDay, setCalDay] = useState(today);
+  // Until the user picks a range / day, follow the top-bar date (it can change after load,
+  // e.g. live mode switches it to the server's date).
+  const monthRange = useMemo<Range>(() => ({ from: today.slice(0, 8) + "01", to: today }), [today]);
+  const [pickedRange, setRange] = useState<Range | null>(null);
+  const range = pickedRange ?? monthRange;
+  const [pickedDay, setCalDay] = useState<string | null>(null);
+  const calDay = pickedDay ?? today;
 
-  const report = useMemo(() => (id === "calendar" ? null : buildReport(id, today, range)), [id, today, range]);
-  const byDay = useMemo(() => dueByDay(today), [today]);
-  const badges = useMemo(() => Object.fromEntries(REPORT_IDS.map((r) => [r, reportBadge(r, today, range)])), [today, range]);
+  const version = useMastersVersion(); // recompute when /desk reloads (live mode)
+  const report = useMemo(() => (id === "calendar" ? null : buildReport(id, today, range)), [id, today, range, version]);
+  const byDay = useMemo(() => dueByDay(today), [today, version]);
+  const badges = useMemo(() => Object.fromEntries(REPORT_IDS.map((r) => [r, reportBadge(r, today, range)])), [today, range, version]);
 
   const select = (r: ReportId) => setParams(r === "delayed" ? {} : { r }, { replace: true });
   const title = REPORT_TITLE[id];

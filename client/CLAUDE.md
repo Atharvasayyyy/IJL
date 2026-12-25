@@ -1,8 +1,10 @@
 # IJPL CRM client: rules for building pages
 
-React + Vite + TS + Tailwind v4 frontend for the **old backend** in `../../indian-jewelcast-oms`
-(demo: `npm run demo` → http://127.0.0.1:4178). **Never modify that folder.** A new backend will
-replace it later, so all server knowledge stays in `src/api/`.
+React + Vite + TS + Tailwind v4 frontend for the backend in `../backend` (the old
+`indian-jewelcast-oms` code, reorganised feature by feature; demo: `npm run dev` →
+http://127.0.0.1:4178). **Never modify `../../indian-jewelcast-oms`** itself. All server calls stay in
+`src/api/`. Live data reaches the pages through `src/data/` (fills the `src/mocks/` lists from
+`/desk`; writes in `src/data/writes.ts`). `VITE_DATA=mock` runs without a backend.
 
 ## For every new Stitch page design
 1. Read `docs/PAGE_WIRING.md` for that page: data source, write calls, role rules, old-UI behaviour.

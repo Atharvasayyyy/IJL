@@ -8,12 +8,14 @@ import { TargetGauge } from "@/components/dashboard/TargetGauge";
 import { TrendChart } from "@/components/dashboard/TrendChart";
 import { formatClock, formatDmy } from "@/lib/format";
 import { MOCK_NOW } from "@/mocks/session";
+import { useMastersVersion } from "@/mocks/masters";
 
 /*
  * Dashboard — Stitch design "Dashboard — IJPL Order Tracking CRM".
  * FRONTEND ONLY: all figures come from src/mocks/dashboard.ts. No backend calls.
  */
 export function DashboardPage() {
+  useMastersVersion(); // re-render when /desk reloads (live mode)
   // Day picked in the calendar → filters the orders table.
   const [dueDate, setDueDate] = useState<string | null>(null);
 
