@@ -19,7 +19,8 @@
     "storage:setup": "node --env-file-if-exists=.env --experimental-strip-types scripts/storage-setup.ts",
     "check:supabase": "node --env-file-if-exists=.env --experimental-strip-types scripts/check-supabase.ts",
     "migrate:dry": "node --env-file-if-exists=.env --experimental-strip-types scripts/migrate-to-supabase.ts --dry-run",
-    "migrate:apply": "node --env-file-if-exists=.env --experimental-strip-types scripts/migrate-to-supabase.ts --apply"
+    "migrate:apply": "node --env-file-if-exists=.env --experimental-strip-types scripts/migrate-to-supabase.ts --apply",
+    "build": "node scripts/build-vercel.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
@@ -33,6 +34,7 @@
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.6",
+    "esbuild": "^0.28.2",
     "jsqr": "^1.4.0",
     "typescript": "5.9"
   }

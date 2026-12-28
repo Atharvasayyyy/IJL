@@ -11,7 +11,10 @@
  *   DB_SCHEMA           Postgres schema for the tables. Default "demo" with --demo, else "public"
  *   PORT                default 4178 in demo, 4179 otherwise
  *   HOST                address to listen on. Default 127.0.0.1; use 0.0.0.0 on a hosting service
- *   PUBLIC_ORIGIN       public https address when deployed (e.g. https://crm.example.com)
+ *   PUBLIC_ORIGIN       public https address of the website when deployed (e.g. https://crm.example.com).
+ *                       On Vercel: the address of the website (client) project; its /login, /desk… are
+ *                       passed on to this backend. The backend's own Vercel addresses (VERCEL_URL,
+ *                       VERCEL_PROJECT_PRODUCTION_URL, VERCEL_BRANCH_URL, set by Vercel) are accepted too.
  *   ADMIN_NAME / ADMIN_MOBILE / ADMIN_PASSWORD   first admin, for a new real database
  */
 import { exitWithProblems, readDatabase, readSupabaseSettings, type Problem } from "./env.ts";
@@ -20,6 +23,8 @@ const demo = process.argv.includes("--demo");
 const port = Number(process.env.PORT || (demo ? 4178 : 4179));
 const origin = process.env.PUBLIC_ORIGIN || "http://127.0.0.1:" + port;
 
+if (process.env.VERCEL && !process.env.PUBLIC_ORIGIN)
+  throw Error("Set PUBLIC_ORIGIN to the website's https address (the client project on Vercel)");
 if (demo && process.env.PUBLIC_ORIGIN) throw Error("Sample mode must stay on loopback");
 if (process.env.PUBLIC_ORIGIN && (!origin.startsWith("https://") || new URL(origin).origin !== origin))
   throw Error("Use an HTTPS origin");
@@ -49,7 +54,14 @@ export const config = {
   /** Postgres schema: "demo" (sample data) or "public" (real data) */
   schema,
   /** Host headers we answer to */
-  hosts: ["127.0.0.1:" + port, "localhost:" + port, new URL(origin).host],
+  hosts: [
+    "127.0.0.1:" + port,
+    "localhost:" + port,
+    new URL(origin).host,
+    ...[process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL].filter(
+      (h): h is string => !!h,
+    ),
+  ],
 };
 
 export type AppConfig = typeof config;

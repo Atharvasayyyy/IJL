@@ -19,10 +19,10 @@ export const actionRoutes: Route[] = [
           ? await processPhoto(body.image)
           : null;
       // The session may have expired while the photo was processed.
-      if (!config.demo && !sessions.userOf(token)) return send({ error: "Sign in" }, 401);
+      if (!config.demo && !(await sessions.userOf(token))) return send({ error: "Sign in" }, 401);
       const id = await store.write(user, action, body, jpg);
       // A changed account must sign in again.
-      if (action === "users.save") sessions.endAllFor(id);
+      if (action === "users.save") await sessions.endAllFor(id);
       send({ id });
     },
   },

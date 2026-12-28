@@ -10,7 +10,7 @@ import type { Sessions } from "./sessions.ts";
 import { roleSchema, type User } from "../users/users.schema.ts";
 
 export async function currentUser(req: IncomingMessage, store: Store, sessions: Sessions, token: string, demo: boolean) {
-  const sessionUser = sessions.userOf(token);
+  const sessionUser = demo ? "" : await sessions.userOf(token);
   if (!demo && !sessionUser) return null;
   let user = (await store.users()).find((x) => x.active && (demo ? x.role === "Admin" : sessionUser === x.id));
   if (!user) return null;

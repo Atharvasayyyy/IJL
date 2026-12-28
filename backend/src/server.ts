@@ -8,14 +8,14 @@
 import { createServer } from "node:http";
 import { config } from "./app/config.ts";
 import { createHandler } from "./app/router.ts";
-import { connectionHint, openStore } from "./app/open-store.ts";
+import { connectionHint } from "./app/open-store.ts";
+import { AdminMissing, prepareStore } from "./app/startup.ts";
 import { MigrationsMissing } from "./shared/migrations.ts";
 import { Sessions } from "./features/auth/sessions.ts";
-import { seedDemo } from "./features/demo/seed.ts";
 
 const where = config.provider === "supabase" ? "Supabase" : config.provider === "local" ? "local PostgreSQL" : "PGlite";
-const store = await openStore().catch((e: Error) => {
-  if (e instanceof MigrationsMissing) {
+const store = await prepareStore().catch((e: Error) => {
+  if (e instanceof MigrationsMissing || e instanceof AdminMissing) {
     console.error(e.message);
     process.exit(1);
   }
@@ -24,28 +24,7 @@ const store = await openStore().catch((e: Error) => {
   process.exit(1);
 });
 
-if (!(await store.users()).length) {
-  if (config.demo) {
-    console.log("Empty demo schema: adding sample data …");
-    await seedDemo(store);
-  } else {
-    if (!process.env.ADMIN_MOBILE || !process.env.ADMIN_PASSWORD || /change-me|<[^>]*>/i.test(process.env.ADMIN_PASSWORD)) {
-      console.error("New database: set ADMIN_MOBILE and ADMIN_PASSWORD (12+ characters, not the placeholder) in backend/.env for the first admin.");
-      process.exit(1);
-    }
-    await store.account(
-      {
-        name: process.env.ADMIN_NAME || "Admin",
-        mobile: process.env.ADMIN_MOBILE,
-        pass: process.env.ADMIN_PASSWORD,
-        role: "Admin",
-      },
-      "",
-    );
-  }
-}
-
-const server = createServer(createHandler(store, new Sessions(), config));
+const server = createServer(createHandler(store, new Sessions(store.db), config));
 server.on("error", (e: NodeJS.ErrnoException) => {
   if (e.code === "EADDRINUSE")
     console.error(
