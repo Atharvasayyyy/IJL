@@ -75,8 +75,18 @@ export async function run(ctx) {
         item: type === "wholesale" ? { label: "TEST-Item Ring" } : undefined,
         photo: testPng(i + 1).file,
       });
+      await page.waitForTimeout(1500);
       const risk = (await page.locator('[aria-label="Delivery Risk Check"]').innerText().catch(() => "")).trim();
-      check(`${type}: risk check appears`, "Delivery Risk Check card with content", risk.replace(/\s+/g, " ").slice(0, 120), risk.length > 25);
+      check(`${type}: risk check appears`, "Delivery Risk Check card with an estimate", risk.replace(/\s+/g, " ").slice(0, 140), risk.length > 25 && !/Enter the purity and weight/.test(risk));
+      if (i === 0) {
+        await page.fill("#approx-weight", "950");
+        await page.waitForTimeout(2000);
+        const risk2 = (await page.locator('[aria-label="Delivery Risk Check"]').innerText().catch(() => "")).trim();
+        // The estimate learns only from ≥3 similar delivered orders; without them it shows the plan,
+        // so a weight change cannot alter it on a fresh test schema.
+        rec("risk check updates when the form changes", "different estimate for 950 g (needs ≥3 similar delivered orders)", (risk2 === risk ? "unchanged (no delivered history to learn from): " : "updated: ") + risk2.replace(/\s+/g, " ").slice(0, 100), risk2 !== risk ? true : null);
+        await page.fill("#approx-weight", "12.345");
+      }
       const { no, toast } = await save(page);
       numbers.push(no);
       ctx.orders.byType[type] = no;
@@ -103,6 +113,8 @@ export async function run(ctx) {
       );
       if (o) {
         check(`${type}: saved delivery date = date shown`, shown, o.due, o.due.slice(0, 10) === shown);
+        if (i === 0) check("unedited date is the server's own calculation", "due = scheduled (route plan at booking time)", `due ${o.due}, scheduled ${o.scheduled}`, o.due === o.scheduled);
+        if (type !== "gold") check(`${type}: route includes Factory`, "Factory in the stages", o.steps.map((s) => s.label).join(", "), o.steps.some((s) => s.label === "Factory"));
         if (type === "gold") check("Gold Casting has no Factory stage (saved order)", "CAD, CAM, Wax, Casting", o.steps.map((s) => s.label).join(", "), !o.steps.some((s) => s.label === "Factory"));
         const c = (await counter.desk()).people.find((p) => p.kind === "Customer" && p.mobile === mobile);
         if (i === 0) check("new customer is auto-created", "in customer master", c ? c.name + " · " + c.mobile : "missing", c?.name === name);
@@ -117,6 +129,11 @@ export async function run(ctx) {
     const { no, toast } = await save(page);
     if (no) numbers.push(no);
     check("wholesale order without an item is blocked", "error (type is “Wholesale (needs item)”)", no ? `saved as ${no} with no item` : toast || "blocked", !no, no ? await screenshot(page, "p3-wholesale-no-item") : "");
+    const itemErr = await page.locator("#wholesale-item-error").innerText().catch(() => "");
+    rec("wholesale without item: message on the Item field (UI)", "“Select a wholesale item”", itemErr || "(no field message)", !!itemErr);
+    const dW = await counter.desk();
+    const rW = await counter.act("orders.book", { version: dW.version, type: "wholesale", kind: "New", name: "TEST-Cust wholesale", mobile: "9000000314", weight: "5", touch: "91.6", owner: "Customer", image: testPng(21).dataUrl });
+    check("wholesale order without an item is refused (API)", "400", rW.status + " " + (rW.data.error ?? rW.data.id), rW.status === 400);
     if (no) ctx.orders.wholesaleNoItem = no;
   }, page);
 
@@ -142,6 +159,10 @@ export async function run(ctx) {
     ["weight 4 decimals", { weight: "1.2345" }, "Use up to 3 decimals"],
     ["advance text", { advance: "abc" }, ""],
     ["notes over 400 characters", { notes: "TEST-" + "x".repeat(420) }, "under 400"],
+    ["weight negative", { weight: "-5" }, "Use up to 3 decimals"],
+    ["purity 0", { touch: "0" }, "Purity must be between"],
+    ["non-image file", { photo: { name: "TEST-notes.txt", mimeType: "text/plain", buffer: Buffer.from("TEST- not an image") } }, "Use a JPEG, PNG or WebP photo"],
+    ["photo over 6 MB", { photo: { name: "TEST-big.jpg", mimeType: "image/jpeg", buffer: Buffer.alloc(6.5 * 1024 * 1024, 1) } }, "below 6 MB"],
   ];
   for (const [label, values, msg] of invalid) {
     await step("invalid: " + label, "blocked", async () => {
@@ -176,6 +197,11 @@ export async function run(ctx) {
       ["old settings version", { version: d.version - 1 }],
       ["past delivery date", { due: "2024-01-01T12:00" }],
       ["fake photo bytes", { image: "data:image/png;base64," + Buffer.from("not a png").toString("base64") }],
+      ["type missing", { type: undefined }],
+      ["New/Repeat missing", { kind: undefined }],
+      ["name missing", { name: undefined }],
+      ["weight negative", { weight: "-5" }],
+      ["weight 4 decimals", { weight: "1.2345" }],
     ];
     for (const [label, change] of cases) {
       const body = { ...base, ...change };
@@ -219,11 +245,12 @@ export async function run(ctx) {
     await openForm(page, ctx, "beads");
     await page.getByPlaceholder("Search existing customer...").fill("TEST-Cust gold");
     await page.waitForTimeout(500);
-    const exactList = await page.getByRole("option").count();
+    const exactList = await page.getByRole("listbox").getByRole("option").count();
     const exactMobile = await page.inputValue("#mobile-number");
     check("customer search: typing the full exact name", "suggestion offered or mobile filled", `${exactList} suggestions, mobile “${exactMobile}” (badge says “Existing customer”)`, exactList > 0 || !!exactMobile, exactList || exactMobile ? "" : await screenshot(page, "p3-exact-name"));
     await page.getByPlaceholder("Search existing customer...").fill("TEST-Cust gol");
-    await page.getByRole("option").first().click();
+    await page.getByRole("listbox").getByRole("option").first().waitFor();
+    await page.getByPlaceholder("Search existing customer...").press("Enter");
     const mobile = await page.inputValue("#mobile-number");
     const status = await page.getByText("Existing customer").count();
     check("customer search fills name + mobile", "mobile 9000000310, “Existing customer”", `${mobile}, ${status ? "Existing customer" : "no badge"}`, mobile.replace(/\D/g, "").endsWith("9000000310") && status > 0);
@@ -244,7 +271,8 @@ export async function run(ctx) {
     const original = ctx.orders.byType.gold;
     await openForm(page, ctx, "gold");
     await page.getByPlaceholder("Search existing customer...").fill("TEST-Cust gol");
-    await page.getByRole("option").first().click();
+    await page.getByRole("listbox").getByRole("option").first().waitFor();
+    await page.getByPlaceholder("Search existing customer...").press("Enter");
     await page.selectOption("#order-status", "Repeat");
     await page.waitForTimeout(300);
     const opts = await page.locator("#repeat-of option").allInnerTexts();

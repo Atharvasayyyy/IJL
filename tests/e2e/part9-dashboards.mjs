@@ -70,6 +70,11 @@ export async function run(ctx) {
     cmp("Admin dashboard", "Total Pending Orders", expected.pending, val(/Total Pending/), shot);
     cmp("Admin dashboard", "Total Delayed Orders", expected.delayed, val(/Total Delayed/), shot);
     cmp("Admin dashboard", `Deliveries Due (${s.horizon} days)`, expected.dueSoon, val(/Deliveries Due/), shot);
+    const today = nowIst().slice(0, 10);
+    const gramsMg = all.filter((o) => o.history[0].at.slice(0, 10) === today).reduce((t, o) => t + (o.grams || 0), 0);
+    const gCard = cards.find((c) => /Grams/i.test(c)) ?? "";
+    const gUi = Math.round(num(gCard.split("\n").map((x) => x.trim()).filter(Boolean)[1] ?? "-1") * 10);
+    cmp("Admin dashboard", "Total Grams (New Orders, today)", Math.round(gramsMg / 100), gUi, shot);
     for (const p of s.processes) {
       const label = await admin.locator(`[aria-label^="${p.label}:"]`).getAttribute("aria-label").catch(() => "");
       const m = /(\d+) in process, (\d+) delayed/.exec(label ?? "");
@@ -126,6 +131,9 @@ export async function run(ctx) {
       cmp(`Workshop queue ${p.label}`, "At Bench", mine.filter((o) => !o.sent && !o.hold).length, await tabCount(w, /At Bench/), shot);
       cmp(`Workshop queue ${p.label}`, "On Hold", mine.filter((o) => o.hold).length, await tabCount(w, /On Hold/), shot);
     }
+    const wtext = await w.locator("main").innerText().catch(() => "");
+    const wLeak = all.filter((o) => (o.name && wtext.includes(o.name)) || (o.mobile && wtext.includes(o.mobile))).map((o) => o.name || o.mobile);
+    check("Workshop queue hides customer names and mobiles", "none shown", wLeak.length ? [...new Set(wLeak)].slice(0, 3).join(", ") : "none", !wLeak.length);
     await w.context().close();
   });
 

@@ -18,6 +18,21 @@ export const isWholesaleType = (t?: Pick<OrderType, "id" | "wholesale">) => t?.w
 /** Order types a new booking may use (inactive types are hidden). */
 export const activeTypes = (s: Settings) => s.types.filter((t) => t.active !== false);
 
+/* ---------------- Status filters (sidebar Orders menu) ---------------- */
+
+/** Open and either past its promised date or over its stage / transfer time limit. */
+export const isDelayed = (o: Order) => o.open && (o.late || o.stageLate);
+
+/** The Orders menu's filters (`/orders?status=…`). The sidebar counts use the same tests. */
+export const ORDER_STATUS = {
+  "in-process": { label: "In Process", test: (o: Order) => o.open },
+  delayed: { label: "Delayed", test: isDelayed },
+  delivered: { label: "Delivered", test: (o: Order) => !o.open },
+} as const satisfies Record<string, { label: string; test: (o: Order) => boolean }>;
+
+export type OrderStatus = keyof typeof ORDER_STATUS;
+export const isOrderStatus = (s: string | null): s is OrderStatus => !!s && Object.hasOwn(ORDER_STATUS, s);
+
 /* ---------------- Dates ---------------- */
 
 /** app.js soon(): open and promised between now and now + settings.horizon days. */

@@ -9,6 +9,16 @@ export async function newPage(ctx, opts = {}) {
   page.on("console", (m) => m.type() === "error" && page.errors.push(m.text()));
   page.on("pageerror", (e) => page.errors.push(e.message));
   page.setDefaultTimeout(15000);
+  // Every navigation waits until the app has loaded /desk ("Opening workshop…" gone).
+  const ready = () => page.waitForFunction(() => document.body && !document.body.innerText.includes("Opening workshop"), null, { timeout: 45000 }).catch(() => {});
+  for (const m of ["goto", "reload"]) {
+    const orig = page[m].bind(page);
+    page[m] = async (...a) => {
+      const r = await orig(...a);
+      await ready();
+      return r;
+    };
+  }
   return page;
 }
 

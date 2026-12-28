@@ -43,6 +43,10 @@ export async function run(ctx) {
     ctx.orders.fastA = A;
     ctx.orders.fastB = B;
     await ctx.adminApi.act("orders.move", { no: B, rev: (await ctx.adminApi.order(B)).rev, op: "issue" });
+    // Promise about 2 minutes ahead, with a reason (as an operator would set it).
+    const due2 = new Date(Date.now() + 330 * 60000 + 2 * 60000).toISOString().slice(0, 16);
+    const pr = await ctx.adminApi.act("orders.move", { no: A, rev: (await ctx.adminApi.order(A)).rev, op: "promise", due: due2, reason: "TEST- customer asked for a quick check" });
+    check("promise set about 2 minutes ahead (with reason)", "200, due " + due2, pr.status + (pr.data.error ? " " + pr.data.error : ""), pr.status === 200);
     const a0 = await ctx.adminApi.order(A);
     rec("TEST-FAST orders booked", "2 orders, due 2 working minutes after booking", `${A} due ${a0?.due} (booked ${a0?.at}), ${B}`, !!(A && B && a0));
 
@@ -54,6 +58,9 @@ export async function run(ctx) {
     const calls = deskCalls.filter((t) => t > t0 + 1000);
     check("dashboard auto-refreshes about every 60 s", "2 reloads in ~155 s", `${calls.length} reloads, gaps ${calls.map((t, i) => Math.round((t - (calls[i - 1] ?? t0)) / 1000) + "s").join(", ")}`, calls.length >= 2);
 
+    // Times are kept to the minute: an order is late only once its due minute has passed.
+    const dueA = (await ctx.adminApi.order(A)).due;
+    for (let i = 0; i < 90 && nowIst() <= dueA; i++) await sleep(1000);
     const a = await ctx.adminApi.order(A),
       b = await ctx.adminApi.order(B);
     check("stage late (server)", `${A}: stageLate after > 1 min at CAD`, `elapsed ${a.elapsed} / limit ${a.limit}, stageLate ${a.stageLate}`, a.stageLate);
@@ -79,14 +86,33 @@ export async function run(ctx) {
       await c.context().close();
       const w = await loginAs(ctx, "Workshop");
       await w.selectOption("#my-department", "p0");
+      await w.getByRole("tab", { name: /At Bench/ }).click();
       const row = w.getByRole("button", { name: "Open order " + A });
       const wl = (await row.count()) > 0;
       const rowText = wl ? await w.locator("tr, li", { has: row }).first().innerText() : "";
       check("Workshop queue (CAD) lists the late order with a marker", "listed + late marker", wl ? rowText.replace(/\s+/g, " ").slice(0, 120) : "not listed", wl && /late|overdue/i.test(rowText), await screenshot(w, "p8-workshop-late"));
       await w.context().close();
+      await admin.goto(ctx.F + "/orders?status=delayed");
+      const inList = (await admin.getByText(A).count()) > 0;
+      check("Orders list “Overdue / Stage Late” tab lists the order", A + " listed", inList ? "listed" : "not listed", inList, inList ? "" : await screenshot(admin, "p8-orders-tab"));
+      await admin.goto(ctx.F + "/reports");
+      const rep = await admin.locator("main").innerText().catch(() => "");
+      check("Delayed report lists the order", A + " listed", rep.includes(A) ? "listed" : "not listed", rep.includes(A), rep.includes(A) ? "" : await screenshot(admin, "p8-report"));
     }, admin);
   } finally {
-    // Restore the settings saved before any change.
+    // Archive TEST-FAST (orders still reference it), then restore the settings saved before any change.
+    try {
+      const d0 = await ctx.adminApi.desk();
+      const nx = structuredClone(d0.settings);
+      const ft = nx.types.find((t) => t.id === "test-fast");
+      if (ft) {
+        ft.active = false;
+        const ar = await ctx.adminApi.act("settings.save", { settings: nx, version: d0.version });
+        check("TEST-FAST type archived", "200, active false", ar.status + (ar.data.error ? " " + ar.data.error : ""), ar.status === 200);
+      }
+    } catch (e) {
+      rec("TEST-FAST type archived", "200", "error " + e.message, false);
+    }
     const backup = JSON.parse(readFileSync(join(ROOT, "settings-backup.json"), "utf8"));
     const d = await ctx.adminApi.desk();
     const r = await ctx.adminApi.act("settings.save", { settings: backup.settings, version: d.version });

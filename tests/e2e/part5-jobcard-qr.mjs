@@ -44,7 +44,7 @@ export async function run(ctx) {
     const missing = Object.entries(want).filter(([, v]) => !text.includes(v)).map(([k, v]) => `${k} (“${v}”)`);
     check("job card shows all fields", Object.keys(want).join(", "), missing.length ? "missing: " + missing.join(", ") : "all present", !missing.length, missing.length ? await screenshot(page, "p5-jobcard-fields") : "");
     const img = sheet.locator("img").first();
-    const loaded = await img.evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false);
+    const loaded = await img.evaluate((i) => new Promise((r) => { const ok = () => r(i.complete && i.naturalWidth > 0); if (i.complete) ok(); else { i.onload = ok; i.onerror = () => r(false); setTimeout(ok, 15000); } })).catch(() => false);
     check("job card shows the design photo", "image loaded", loaded ? "loaded" : "not loaded", loaded);
     const qr = sheet.locator('svg[aria-label^="QR code for order"]');
     const qrText = decode(await qr.screenshot());

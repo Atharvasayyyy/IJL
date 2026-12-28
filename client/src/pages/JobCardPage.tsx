@@ -11,7 +11,7 @@ import { formatClock, formatDmy, formatRupees, formatTouch, formatWeight } from 
 import { getJobCard, orderTypeOf, type JobCardData } from "@/mocks/jobCards";
 import { useMastersVersion } from "@/mocks/masters";
 import { GOLD_COLOURS, routeOf } from "@/mocks/newOrder";
-import { WORKSHOP_LABEL } from "@/mocks/session";
+import { SETTINGS } from "@/mocks/settings";
 
 /*
  * Job Card (A5) — Stitch design "Job Card (A5) — IJPL Order Tracking CRM".
@@ -139,7 +139,8 @@ function Sheet({
             IJ
           </div>
           <div className="flex min-w-0 flex-col">
-            <span className="text-title-lg tracking-tight text-on-surface">IJPL WORKSHOP JOB CARD</span>
+            {/* Print header from Settings (kept in step with /desk). */}
+            <span className="text-title-lg tracking-tight text-on-surface">{SETTINGS.header ? `${SETTINGS.header} · Job Card` : "Job Card"}</span>
             <span className="text-label-sm tracking-wider text-on-surface-variant uppercase">
               {/* The order's own saved stages (they don't change when the type is edited later). */}
               {(fullOrder(card.no)?.steps.map((st) => st.label) ?? routeOf(type)).join(" • ")}
@@ -217,8 +218,9 @@ function Sheet({
 
       <footer className="flex flex-wrap items-center justify-between gap-gutter-sm border-t border-outline pt-gutter-sm text-on-surface-variant">
         <span className="text-label-sm">
-          IJPL {WORKSHOP_LABEL}
-          {copy === "customer" && " · Please bring this card to collect your order."}
+          {/* Print footer from Settings. */}
+          {SETTINGS.footer}
+          {copy === "customer" && `${SETTINGS.footer ? " · " : ""}Please bring this card to collect your order.`}
         </span>
         <span className="text-label-sm tabular-nums">{info.sign}: ______________________</span>
       </footer>

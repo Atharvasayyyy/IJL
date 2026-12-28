@@ -20,6 +20,8 @@ export async function run(ctx) {
     let o = await get();
     check("hold saved", "hold reason set", `hold “${o.hold}”`, o.hold === "TEST- waiting for stones");
     await openDrawer(admin, ctx, no);
+    const dtext = await admin.locator("aside[role=dialog]").innerText().catch(() => "");
+    check("while held: order shows “On Hold” with the reason (UI)", "On Hold + reason", /on hold/i.test(dtext) ? "shown" : "not shown", /on hold/i.test(dtext) && dtext.includes("waiting for stones"), /on hold/i.test(dtext) ? "" : await screenshot(admin, "p7-onhold"));
     const acts = await drawerActions(admin);
     check("while held: only Resume, Change promise, Add note (UI)", "Resume, Change promise date, Add note", acts.join(", "), acts.join(",") === "Resume,Change promise date,Add note");
     const r = await ctx.adminApi.act("orders.move", { no, rev: o.rev, op: "issue" });
@@ -52,7 +54,15 @@ export async function run(ctx) {
     const r = await runDrawerAction(ws, "Rework", { to: "Wax", reason: "TEST- porosity in casting" });
     o = await get();
     check("rework Casting → Wax (Workshop, UI)", "stage Wax (in transit), history “rework”", `stage ${o.stage}, waiting ${o.waiting}, last “${o.history.at(-1).action}: ${o.history.at(-1).detail}” · ${r.toast}`, o.stage === "Wax" && o.history.at(-1).action === "rework");
+    const visitsBefore = o.visits.length;
+    check("rework keeps the order number and history", `same ${no}, Casting visit kept`, `${o.no}, visits ${o.visits.map((v) => v.label).join(" → ")}`, o.no === no && o.visits.some((v) => v.label === "Casting") && o.history.length > 5);
+    await ws.goto(ctx.F + "/dashboard");
+    await ws.selectOption("#my-department", "p2");
+    await ws.getByRole("tab", { name: /To Receive/ }).click().catch(() => {});
+    const inWax = await ws.getByRole("button", { name: "Open order " + no }).count();
+    check("after rework: order in the Wax queue (To Receive)", "listed", inWax ? "listed" : "not listed", inWax > 0, inWax ? "" : await screenshot(ws, "p7-wax-queue"));
     await ctx.adminApi.act("orders.move", { no, rev: o.rev, op: "receive" });
+    check("after rework receive: a new Wax visit is added", `${visitsBefore + 1} visits`, (await get()).visits.length, (await get()).visits.length === visitsBefore + 1);
     const fwd = await ctx.adminApi.act("orders.move", { no, rev: (await get()).rev, op: "rework", to: 4, reason: "TEST- forward" });
     check("rework to a later stage refused (API)", "400", fwd.status + " " + fwd.data.error, fwd.status === 400);
   }, ws);
@@ -113,6 +123,11 @@ export async function run(ctx) {
     check("stale revision in a second tab (UI)", "message “Updated by someone else…”, second note not saved", `toast “${t}”, history ${before} → ${after.history.length}`, /someone else/i.test(t) && after.history.length === before, /someone else/i.test(t) ? "" : await screenshot(tab2, "p7-stale"));
     const api = await ctx.adminApi.act("orders.move", { no, rev: after.rev - 1, op: "note", reason: "TEST- stale" });
     check("stale revision refused (API)", "400 “Another operator updated this order…”", api.status + " " + api.data.error, api.status === 400 && /Another operator/.test(api.data.error));
+    await tab2.waitForTimeout(2500);
+    await tab2.locator('aside[role=dialog] [role=tab]', { hasText: "History" }).click().catch(() => {});
+    await tab2.waitForTimeout(300);
+    const t2 = await tab2.locator("aside[role=dialog]").innerText().catch(() => "");
+    check("stale tab refreshes to the latest order", "tab 2 shows the note from tab 1", t2.includes("TEST- tab one") ? "refreshed" : "still old", t2.includes("TEST- tab one"), t2.includes("TEST- tab one") ? "" : await screenshot(tab2, "p7-stale-refresh"));
     await tab2.close();
   }, admin);
 

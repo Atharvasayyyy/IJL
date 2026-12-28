@@ -38,9 +38,11 @@ export interface BookInput {
 
 /**
  * Books the order on the server. Returns the new order number.
+ * Pass the same `requestId` for every attempt of one form: if an earlier attempt was saved but its
+ * reply was lost, the server returns that order instead of booking it twice.
  * (src/api bookOrder() takes a File; the form already holds a data URL, so `write` is used directly.)
  */
-export async function bookLive(v: BookInput) {
+export async function bookLive(v: BookInput, requestId?: string) {
   const close = String(liveDesk?.settings.calendar.close ?? 21).padStart(2, "0");
   const { id } = await write("orders.book", {
     version: liveDesk?.version,
@@ -61,7 +63,7 @@ export async function bookLive(v: BookInput) {
     ...(v.due ? { due: `${v.due}T${close}:00` } : {}),
     ...(v.repeat ? { repeat: v.repeat } : {}),
     ...(v.photo ? { image: v.photo } : {}),
-  });
+  }, requestId);
   await refreshDesk();
   return id;
 }

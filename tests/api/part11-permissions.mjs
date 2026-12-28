@@ -44,9 +44,13 @@ export async function run(ctx) {
     got["save settings"] = ok(await api.act("settings.save", { settings: d.settings, version: d.version }));
     got["save masters"] = ok(await api.act("directory.save", { kind: "Item", name: "TEST-Perm item " + role, category: "Rings", active: 0 }));
     got["save users"] = ok(await api.act("users.save", { name: "TEST-Perm user " + role, mobile: "90000005" + String(10 + ROLES.indexOf(role)), role: "Viewer", active: 0, pass: "TEST-perm-password-1" }));
-    got["delivery estimate"] = ok(await api.post("/estimate", { type: "gold", weight: "1", touch: "75" }));
+    got["delivery estimate"] = ok(await api.post("/estimate", { type: "gold", kind: "New", weight: "1", touch: "75" }));
     const desk = await api.desk();
     got["see customer mobile"] = desk.orders.some((x) => x.mobile);
+    if (role === "Workshop" || role === "Viewer") {
+      const leaks = desk.orders.filter((x) => x.mobile || x.advance !== null || x.charges !== null || x.proof || !/^Customer JW/.test(x.name)).length + desk.people.filter((p) => p.mobile || p.kind === "Customer").length;
+      check(`API ${role} · /desk hides customer name, mobile, charges, advance, proof`, "nothing private in the response", leaks ? leaks + " records with private fields" : "hidden", !leaks);
+    }
     got["see users + audit"] = desk.users.length > 0 && desk.audit.length > 0;
     for (const [action, exp] of Object.entries(EXPECT)) {
       const g = got[action];

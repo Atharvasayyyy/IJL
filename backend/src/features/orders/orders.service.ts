@@ -56,7 +56,11 @@ export async function bookOrder(
     existing?.id ||
     (await saveDirectoryEntry(db, { kind: "Customer", name, mobile: phone, company: raw.company, city: raw.city }));
 
-  // Item (wholesale only).
+  // Item (wholesale only, and required there). Imports of old orders (`source`) may have none.
+  // Same rule as the route plan: the type's `wholesale` flag, or (unset) the type id "wholesale".
+  const t = settings.types.find((x) => x.id === raw.type);
+  const wholesale = t ? (t.wholesale ?? t.id === "wholesale") : false;
+  if (wholesale && !raw.item && !source) throw Error("Select an item for a wholesale order");
   let itemName = "";
   if (raw.item) {
     const i = (await listDirectory(db)).find((p) => p.kind === "Item" && p.id === raw.item && p.active);
@@ -74,13 +78,18 @@ export async function bookOrder(
   if (jpg) photo = await storePhoto(db, jpg);
   if (!photo) throw Error("A design photo is required");
 
+  // Check the booking before taking a number: a sequence number is not given back when the
+  // transaction rolls back, so a refused booking would otherwise leave a gap (JW24020 → JW24022).
+  const fields = { ...raw, legacy: source || "", name, customer, photo, itemName };
+  makeOrder(settings, fields, "JW0", actor, at);
+
   // Reserve the row to get the number, then save the order.
   const row = await db.one<{ seq: string | number }>("insert into jobs(body,source) values('',?) returning seq", [
     source || null,
   ]);
   const seq = Number(row!.seq);
   const no = "JW" + (24000 + seq);
-  const o = makeOrder(settings, { ...raw, legacy: source || "", name, customer, photo, itemName }, no, actor, at);
+  const o = makeOrder(settings, fields, no, actor, at);
   await db.run("update jobs set no=?,body=? where seq=?", [no, JSON.stringify(o), seq]);
   return no;
 }

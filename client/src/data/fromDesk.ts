@@ -35,7 +35,7 @@ import {
 } from "@/mocks/masters";
 import { MOCK_USER, setMockNow } from "@/mocks/session";
 import { setSettings } from "@/mocks/settings";
-import { currentStageId, currentStageName } from "@/lib/orders";
+import { ORDER_STATUS, currentStageId, currentStageName } from "@/lib/orders";
 
 /** Full backend orders by number (Scan QR needs `rev` and `index` to move them). */
 export const LIVE_ORDERS = new Map<string, Order>();
@@ -110,10 +110,11 @@ function dashboard(desk: Desk) {
   // By stage id, so a renamed stage keeps its orders (features/dashboard/queues.ts).
   replace(DASH_STAGES, stageCounts(desk.orders, desk.settings.processes, delayed));
 
+  // Same tests as the Orders page filters (lib/orders.ts ORDER_STATUS).
   Object.assign(ORDER_COUNTS, {
-    inProcess: open.length,
-    delayed: open.filter(delayed).length,
-    delivered: desk.orders.filter((o) => o.delivered).length,
+    inProcess: desk.orders.filter(ORDER_STATUS["in-process"].test).length,
+    delayed: desk.orders.filter(ORDER_STATUS.delayed.test).length,
+    delivered: desk.orders.filter(ORDER_STATUS.delivered.test).length,
   });
 
   // On-time delivery rate per period (target 90 % — TODO: a setting in the new backend).

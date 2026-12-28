@@ -114,7 +114,16 @@ export async function run(ctx) {
     const audit = (await ctx.adminApi.desk()).audit;
     const db = supabaseDb(ctx.schema);
     const kinds = (await db.query("select action, count(*)::int as n from audit group by action order by action")).rows;
+    const rows = (await db.query("select a.action, a.ref, u.name from audit a left join users u on u.id = a.actor")).rows;
     await db.end();
+    const has = (action, name, ref) => rows.some((r) => r.action === action && r.name === name && (ref === undefined || r.ref === ref));
+    const booked = Object.values(ctx.orders.byType || {});
+    const bookOk = booked.filter((no) => has("orders.book", "TEST-Counter", no));
+    check("Audit: each Part 3 booking logged with user and order number", `${booked.length} rows: orders.book · TEST-Counter · JW…`, `${bookOk.length}/${booked.length} found`, booked.length > 0 && bookOk.length === booked.length);
+    check("Audit: Workshop moves logged under TEST-Workshop", "orders.move rows by TEST-Workshop", has("orders.move", "TEST-Workshop") ? "found" : "missing", has("orders.move", "TEST-Workshop"));
+    check("Audit: settings and users changes logged under the Admin", "settings.save + users.save by TEST-Admin", `${has("settings.save", "TEST-Admin") ? "settings ✓" : "settings ✗"}, ${has("users.save", "TEST-Admin") ? "users ✓" : "users ✗"}`, has("settings.save", "TEST-Admin") && has("users.save", "TEST-Admin"));
+    const moveRef = rows.find((r) => r.action === "orders.move")?.ref ?? "";
+    rec("Audit: reference stored for an order move", "the order number", moveRef || "(empty)", /^JW\d+$/.test(moveRef));
     check("Audit log recorded by the server", "entries for bookings, moves, settings, users, directory", kinds.map((k) => `${k.action} ${k.n}`).join(", ") + ` · /desk sends the latest ${audit.length}`, ["orders.book", "orders.move", "settings.save", "users.save", "directory.save"].every((k) => kinds.some((x) => x.action === k)));
     await page.goto(ctx.F + "/audit");
     await page.waitForTimeout(500);

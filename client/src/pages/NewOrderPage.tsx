@@ -128,6 +128,9 @@ export function NewOrderPage() {
     intentRef.current = v;
     setIntentState(v);
   };
+  // One request id per form: a retry after a lost reply returns the saved order, not a second one.
+  // Renewed only after a successful save.
+  const requestId = useRef(crypto.randomUUID());
   const [confirmLeave, setConfirmLeave] = useState(false);
   const dueInput = useRef<HTMLInputElement | null>(null);
 
@@ -239,6 +242,7 @@ export function NewOrderPage() {
 
   const onSubmit = handleSubmit(async (v) => {
     if (v.due && v.due < day) return setError("due", { message: "Delivery cannot be before the order date" });
+    if (type.wholesale && !v.item) return setError("item", { message: "Select a wholesale item" });
     // Old backend rule: a mobile already in the customer master must keep its name.
     const m = normalizeMobile(v.mobile);
     const owner = CUSTOMERS.find((c) => c.mobile === m);
@@ -268,7 +272,8 @@ export function NewOrderPage() {
           repeat: v.kind === "Repeat" ? v.repeat : "",
           // No new photo on a linked repeat: the server reuses the original's photo.
           photo: v.photo?.dataUrl ?? "",
-        });
+        }, requestId.current);
+        requestId.current = crypto.randomUUID();
       } catch (e) {
         toast.error(e);
         return;
@@ -478,8 +483,15 @@ export function NewOrderPage() {
             <div className="flex flex-col gap-gutter-xs rounded-lg border border-accent/40 bg-accent-container/40 p-gutter-md">
               <label htmlFor="wholesale-item" className={labelClass}>
                 Item (Gold Ready Wholesale)
+                <Required />
               </label>
-              <select id="wholesale-item" className={fieldClass} {...register("item")}>
+              <select
+                id="wholesale-item"
+                className={fieldClass}
+                aria-invalid={!!errors.item}
+                aria-describedby={errors.item ? "wholesale-item-error" : undefined}
+                {...register("item")}
+              >
                 <option value="">Select wholesale item...</option>
                 {ITEMS.map((i) => (
                   <option key={i.id} value={i.id}>
@@ -487,6 +499,7 @@ export function NewOrderPage() {
                   </option>
                 ))}
               </select>
+              <FieldError id="wholesale-item-error" message={errors.item?.message} />
             </div>
           )}
 

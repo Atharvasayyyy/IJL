@@ -1,5 +1,5 @@
 // Part 2 — Masters & settings (Admin, browser + API checks against the server's data).
-import { writeFileSync, existsSync } from "node:fs";
+import { writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, check, notTested, rec, screenshot, step } from "../lib.mjs";
 import { loginAs, saveSettingsUI, toastText } from "./ui.mjs";
@@ -127,8 +127,11 @@ export async function run(ctx) {
     check("item edit (UI)", "renamed", (await person(ctx, "Item", "TEST-Item Chain Edited"))?.name ?? "not found", !!(await person(ctx, "Item", "TEST-Item Chain Edited")));
     await page.getByRole("button", { name: "Delete TEST-Item Chain Edited" }).click();
     await page.locator(DIALOG + " button[type=submit]").click();
-    await page.waitForTimeout(1500);
-    const a = await person(ctx, "Item", "TEST-Item Chain Edited");
+    let a = await person(ctx, "Item", "TEST-Item Chain Edited");
+    for (let i = 0; i < 20 && a?.active; i++) {
+      await page.waitForTimeout(1000);
+      a = await person(ctx, "Item", "TEST-Item Chain Edited");
+    }
     check("item archive (UI)", "active 0", "active " + a?.active, a && !a.active);
     const dup = await ctx.adminApi.act("directory.save", { kind: "Item", name: "test-item ring", category: "Rings", active: 1 });
     check("duplicate item name (any case) rejected (API)", "400", dup.status + " " + dup.data.error, dup.status === 400);
@@ -229,11 +232,45 @@ export async function run(ctx) {
   // ── Settings page ──
   await step("settings persist / invalid / conflict", "works", async () => {
     await page.goto(ctx.F + "/settings");
+    const day = (n) => new Date(Date.now() + 330 * 60000 + n * 86400000).toISOString().slice(0, 10);
+    // Every setting on the page: hours, closed days, holiday, window, transfer limit, job card.
+    await page.selectOption("#open", "9");
+    await page.selectOption("#close", "20");
+    await page.getByRole("button", { name: "Sat", exact: true }).click();
+    await page.fill("#holiday", day(2));
+    await page.getByRole("button", { name: "Add holiday" }).click();
+    await page.fill("#horizon", "3");
+    await page.fill("#handoff", "90");
     await page.fill("#header", "TEST-Header Workshop");
-    await saveSettingsUI(page);
+    await page.fill("#footer", "TEST-Footer text");
+    await page.locator('input[name=format][value="Compact"]').check();
+    const toast = await saveSettingsUI(page);
     await page.reload();
-    const v = await page.inputValue("#header");
-    check("settings persist after reload (UI)", "TEST-Header Workshop", v, v === "TEST-Header Workshop");
+    await page.locator("#header").waitFor();
+    const shown = {
+      open: await page.inputValue("#open"),
+      close: await page.inputValue("#close"),
+      sat: await page.getByRole("button", { name: "Sat", exact: true }).getAttribute("aria-pressed"),
+      holiday: (await page.locator('ul[aria-label="Holidays"]').innerText().catch(() => "")).includes(day(2).split("-").reverse().join("-")),
+      horizon: await page.inputValue("#horizon"),
+      handoff: await page.inputValue("#handoff"),
+      header: await page.inputValue("#header"),
+      footer: await page.inputValue("#footer"),
+      compact: await page.locator('input[name=format][value="Compact"]').isChecked(),
+    };
+    const s1 = (await ctx.adminApi.desk()).settings;
+    const okAll = shown.open === "9" && shown.close === "20" && shown.sat === "true" && shown.holiday && shown.horizon === "3" && shown.handoff === "90" && shown.header === "TEST-Header Workshop" && shown.footer === "TEST-Footer text" && shown.compact;
+    check("all settings persist after reload (UI)", "09–20, Sat closed, holiday, 3 days, 90 min, header, footer, Compact", JSON.stringify(shown) + " · toast “" + toast + "”", okAll, okAll ? "" : await screenshot(page, "p2-settings-persist"));
+    check("settings saved on the server", "same values", `open ${s1.calendar.open}, close ${s1.calendar.close}, off [${s1.calendar.off}], holidays [${s1.calendar.holidays}], horizon ${s1.horizon}, handoff ${s1.handoff}, format ${s1.format}`, s1.calendar.open === 9 && s1.calendar.close === 20 && s1.calendar.off.includes(6) && s1.calendar.holidays.includes(day(2)) && s1.horizon === 3 && s1.handoff === 90 && s1.format === "Compact");
+    const v = shown.header;
+
+    // Closing before opening.
+    await page.selectOption("#open", "15");
+    await page.selectOption("#close", "12");
+    const calErr = await saveSettingsUI(page);
+    const serverCal = (await ctx.adminApi.desk()).settings.calendar;
+    check("closing before opening rejected (UI)", "error, not saved", `toast “${calErr}”, server ${serverCal.open}–${serverCal.close}`, serverCal.open === 9 && serverCal.close === 20 && !!calErr && !/saved/i.test(calErr), await screenshot(page, "p2-close-before-open"));
+    await page.getByRole("button", { name: "Discard" }).click();
 
     await page.fill("#handoff", "0");
     const err = await saveSettingsUI(page);
@@ -258,6 +295,17 @@ export async function run(ctx) {
     const now = (await ctx.adminApi.desk()).settings.footer;
     check("settings version conflict in two tabs (UI)", "message “Someone else changed the settings…”, A's value kept", `toast “${msg}”, saved footer “${now}”`, /Someone else changed/.test(msg) && now === "TEST-Footer A", /Someone else changed/.test(msg) ? "" : await screenshot(b, "p2-conflict"));
     await b.close();
+    // Settings for the booking tests: original values + two holidays in the next week + TEST header/footer.
+    const bk = JSON.parse(readFileSync(BACKUP, "utf8")).settings;
+    const dd = await ctx.adminApi.desk();
+    const next = structuredClone(bk);
+    next.types = dd.settings.types; // keep TEST-Type (archived)
+    next.calendar.holidays = [...new Set([...next.calendar.holidays, day(1), day(3)])].sort();
+    next.header = "TEST-Header Workshop";
+    next.footer = "TEST-Footer text";
+    next.format = "Full";
+    const rr = await ctx.adminApi.act("settings.save", { settings: next, version: dd.version });
+    rec("settings for the booking tests", "original hours + holidays " + day(1) + ", " + day(3), rr.status === 200 ? "saved" : rr.data.error, rr.status === 200);
   }, page);
 
   await page.context().close();

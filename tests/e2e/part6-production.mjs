@@ -43,18 +43,36 @@ export async function run(ctx) {
     }, ws);
     // Receive at the next stage.
     await step(`receive at ${to}`, "at bench", async () => {
-      await openDrawer(ws, ctx, no);
-      const r = await runDrawerAction(ws, /^Receive at/, { weight: "12.300" });
+      // Workshop receives at a stage (with karigar); the Counter receives at Delivery.
+      const who = to === "Delivery" ? counter : ws;
+      await openDrawer(who, ctx, no);
+      const r = await runDrawerAction(who, /^Receive at/, to === "Delivery" ? { weight: "12.300" } : { weight: "12.300", karigar: i % 2 ? "TEST-Karigar 2" : "TEST-Karigar 1" });
       o = await get();
       const v = o.visits.at(-1);
+      const h = o.history.at(-1);
+      const actor = to === "Delivery" ? "TEST-Counter" : "TEST-Workshop";
+      check(`receive at ${to}: history entry`, `receive by ${actor}, with time`, `${h.action} by ${h.actor} at ${h.at} · “${h.detail}”`, h.action === "receive" && h.actor === actor && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(h.at));
+      const prev = o.visits.at(-2);
+      check(`receive at ${to}: visit record`, "times, karigar (stages), weights in/out", `${prev.label}: ${prev.entered} → ${prev.exit}, out ${prev.gramsOut ?? "-"} mg · ${v.label}: in ${v.gramsIn ?? "-"} mg at ${v.entered}, karigar “${v.artisan}”`, prev.exit && prev.gramsOut && v.gramsIn === 12300 && (to === "Delivery" || /TEST-Karigar/.test(v.artisan)));
+      if (to !== "Delivery") {
+        const tracker = await who.locator("aside[role=dialog] ol").first().innerText().catch(() => "");
+        check(`receive at ${to}: stage tracker`, `${to} is the current step`, tracker.replace(/\s+/g, " ").slice(0, 120), tracker.includes(to));
+      }
       check(`receive at ${to}: server`, `stage ${to}, not in transit, new visit “${to}”`, `stage ${o.stage}, waiting ${o.waiting}, visits ${o.visits.length} (last “${v.label}”, in ${v.gramsIn ?? "-"} mg) · toast “${r.toast}”`, o.stage === to && !o.waiting && v.label === to);
-      await ws.locator('[role=tab]', { hasText: "Stage Visits" }).click().catch(() => {});
-      const visitsText = await ws.locator("aside[role=dialog] [role=tabpanel]").innerText().catch(() => "");
-      check(`receive at ${to}: visit record shown`, `Stage Visits lists ${to}`, visitsText.includes(to) ? "listed" : "missing", visitsText.includes(to));
+      await who.locator('[role=tab]', { hasText: "Stage Visits" }).click().catch(() => {});
+      const visitsText = await who.locator("aside[role=dialog] [role=tabpanel]").innerText().catch(() => "");
+      if (to !== "Delivery") {
+        await ws.goto(ctx.F + "/dashboard");
+        await ws.selectOption("#my-department", o.steps[o.index].id);
+        await ws.getByRole("tab", { name: /At Bench/ }).click();
+        const atBench = await ws.getByRole("button", { name: "Open order " + no }).count();
+        check(`receive at ${to}: ${to} queue “At Bench”`, "order listed", atBench ? "listed" : "not listed", atBench > 0);
+      }
+      check(`receive at ${to}: Stage Visits tab shows it`, `Stage Visits lists ${to}`, visitsText.includes(to) ? "listed" : "missing", visitsText.includes(to));
       if (i === 0) {
         const mismatch = o.checks?.[0];
         check("weight mismatch is flagged (server)", "CAD → CAM, 12.345 g out, 12.300 g in, −45 mg", mismatch ? `${mismatch.from} → ${mismatch.to}, ${mismatch.out} → ${mismatch.in}, ${mismatch.delta} mg` : "no check", mismatch && mismatch.delta === -45);
-        check("weight mismatch is flagged (UI)", "“Weight mismatch” in Stage Visits", /Weight mismatch/.test(visitsText) ? "shown" : "not shown", /Weight mismatch/.test(visitsText), /Weight mismatch/.test(visitsText) ? "" : await screenshot(ws, "p6-mismatch"));
+        check("weight mismatch is flagged (UI)", "“Weight mismatch” in Stage Visits", /Weight mismatch/.test(visitsText) ? "shown" : "not shown", /Weight mismatch/.test(visitsText), /Weight mismatch/.test(visitsText) ? "" : await screenshot(who, "p6-mismatch"));
       }
     }, ws);
   }

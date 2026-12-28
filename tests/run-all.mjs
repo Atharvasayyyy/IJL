@@ -171,6 +171,10 @@ try {
   setPart("setup");
   rec("test run", "runs", e?.stack ?? e, false);
 } finally {
+  // Keep the test backend's console (server errors are logged there, never secrets) for diagnosis.
+  try {
+    if (ctx.backend?.log) writeFileSync(join(ROOT, "results", "backend.log"), ctx.backend.log().split("\n").filter((l) => !/password|secret|key=/i.test(l)).join("\n"));
+  } catch {}
   // Settings are restored even when tests fail (backup written by Part 2 before any change).
   const backup = join(ROOT, "settings-backup.json");
   if (ctx.adminApi && existsSync(backup)) {
