@@ -21,13 +21,15 @@ import { exitWithProblems, readDatabase, readSupabaseSettings, type Problem } fr
 
 const demo = process.argv.includes("--demo");
 const port = Number(process.env.PORT || (demo ? 4178 : 4179));
+// "https://site.vercel.app/" → "https://site.vercel.app" (the router compares it with the browser's Origin).
+if (process.env.PUBLIC_ORIGIN) process.env.PUBLIC_ORIGIN = process.env.PUBLIC_ORIGIN.trim().replace(/\/+$/, "");
 const origin = process.env.PUBLIC_ORIGIN || "http://127.0.0.1:" + port;
 
 if (process.env.VERCEL && !process.env.PUBLIC_ORIGIN)
   throw Error("Set PUBLIC_ORIGIN to the website's https address (the client project on Vercel)");
 if (demo && process.env.PUBLIC_ORIGIN) throw Error("Sample mode must stay on loopback");
 if (process.env.PUBLIC_ORIGIN && (!origin.startsWith("https://") || new URL(origin).origin !== origin))
-  throw Error("Use an HTTPS origin");
+  throw Error("PUBLIC_ORIGIN must be the website's address only, like https://your-site.vercel.app");
 
 const offline = process.argv.includes("--offline");
 const problems: Problem[] = [];

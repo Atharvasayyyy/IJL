@@ -255,6 +255,12 @@ export function readDatabase(offline: boolean, problems: Problem[]): DatabaseTar
 
 /** Prints the problems (names and hints only, never values) and stops the process. */
 export function exitWithProblems(problems: Problem[], title = "backend/.env needs attention"): never {
+  // Vercel: no terminal to read, so the reply says what to fix (setting names and problems only, never values).
+  if (process.env.VERCEL)
+    throw Error(
+      "Fix these Environment Variables in the Vercel backend project, then redeploy: " +
+        problems.map((p) => `${p.variable} ${p.problem}`).join("; "),
+    );
   console.error(`\n${title}:\n`);
   for (const variable of [...new Set(problems.map((p) => p.variable))]) {
     console.error(`  ✗ ${variable}: ${problems.filter((p) => p.variable === variable).map((p) => p.problem).join("; ")}`);
