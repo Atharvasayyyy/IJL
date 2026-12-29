@@ -6,6 +6,7 @@ import { useDesk } from "@/hooks/useDesk";
 import { Button, EmptyState, FullPageLoader } from "@/components/ui";
 import { useSession } from "./useSession";
 import { can, canSeePage, type Action, type Page } from "@/lib/permissions";
+import { isMockSignedIn } from "@/mocks/login";
 
 /** Loads /desk. Not signed in (401) → /login. Other errors → retry screen. */
 export function AuthGuard({ children }: { children: ReactNode }) {
@@ -34,6 +35,13 @@ export function AuthGuard({ children }: { children: ReactNode }) {
   }
 
   return data ? <>{children}</> : null;
+}
+
+/** Mock mode (VITE_DATA=mock): the sample app also opens on the Sign In page until someone signs in. */
+export function MockGuard({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  if (!isMockSignedIn()) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+  return <>{children}</>;
 }
 
 /** Hides a page from roles that may not see it (same rules as the sidebar). */

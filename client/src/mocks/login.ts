@@ -30,7 +30,18 @@ export function mockSignIn(staffId: string, password: string): Promise<MockSessi
   return new Promise((resolve, reject) =>
     setTimeout(() => {
       if (password === "wrong") reject(new Error("Check your Staff ID and Password / PIN."));
-      else resolve({ name: staffId.includes("@") || /\d/.test(staffId) ? "Rajesh Mehta" : staffId, role: "Workshop Admin" });
+      else {
+        setMockSignedIn(true);
+        resolve({ name: staffId.includes("@") || /\d/.test(staffId) ? "Rajesh Mehta" : staffId, role: "Workshop Admin" });
+      }
     }, 700),
   );
+}
+
+/** Mock mode: signed in for this browser tab (cleared by Sign out or closing the tab). */
+const MOCK_KEY = "mockSignedIn";
+export const isMockSignedIn = () => sessionStorage.getItem(MOCK_KEY) === "1";
+export function setMockSignedIn(on: boolean) {
+  if (on) sessionStorage.setItem(MOCK_KEY, "1");
+  else sessionStorage.removeItem(MOCK_KEY);
 }

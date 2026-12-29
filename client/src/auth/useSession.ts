@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { logout, setPreviewRole } from "@/api";
 import { LIVE } from "@/data/mode";
 import { MOCK_USER } from "@/mocks/session";
+import { setMockSignedIn } from "@/mocks/login";
 import { useMastersVersion } from "@/mocks/masters";
 import { can, canSeePage, type Action, type Page } from "@/lib/permissions";
 
@@ -25,7 +26,7 @@ export function useSession() {
       }
       setPreviewRole(null);
       qc.clear();
-    }
+    } else setMockSignedIn(false);
     navigate("/login", { replace: true });
   }, [navigate, qc]);
   return {

@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from "react-router";
-import { AuthGuard, RequireAction, RequirePage } from "@/auth/AuthGuard";
+import { AuthGuard, MockGuard, RequireAction, RequirePage } from "@/auth/AuthGuard";
 import { DeskSync } from "@/data/DeskSync";
 import { LIVE } from "@/data/mode";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -34,7 +34,9 @@ export const router = createBrowserRouter([
         </DeskSync>
       </AuthGuard>
     ) : (
-      <AppLayout />
+      <MockGuard>
+        <AppLayout />
+      </MockGuard>
     ),
     children: [
       { index: true, element: <Navigate to="/dashboard" replace /> },
