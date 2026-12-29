@@ -199,7 +199,7 @@ export function applyDesk(desk: Desk, notify = true) {
     USERS,
     desk.users
       .filter((u) => u.active)
-      .map((u) => ({ id: u.id, name: u.name, mobile: u.mobile, role: u.role, permissions: parsePermissions(u.permissions, u.role) })),
+      .map((u) => ({ id: u.id, name: u.name, mobile: u.mobile, staffId: u.staffId ?? "", role: u.role, permissions: parsePermissions(u.permissions, u.role) })),
   );
 
   // Orders: open ones on the dashboard lists; every order gets a job card.

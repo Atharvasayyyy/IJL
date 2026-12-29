@@ -15,6 +15,8 @@ export type User = {
   id: string;
   name: string;
   mobile: string;
+  /** Short login name, e.g. "ADM01" (capitals). Login works with it or with the mobile. */
+  staffId: string;
   role: Role;
   active: number;
   /**
@@ -27,11 +29,21 @@ export type User = {
 /** Passwords: at least 12 characters. */
 export const password = z.string().min(12).max(160);
 
+/** Staff ID: 2–12 letters, digits or "-", starting with a letter (so it never looks like a mobile). */
+export const staffId = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .max(12, "Keep the Staff ID to 12 characters")
+  .refine((x) => x === "" || /^[A-Z][A-Z0-9-]{1,11}$/.test(x), "Staff ID: start with a letter, then letters, digits or -");
+
 /** Body of the "users.save" action. No id = new user (password required). */
 export const accountInput = z.object({
   id: optional,
   name: label,
   mobile,
+  /** "" = keep the current one (a new user gets the next free one for the role, e.g. CNT02) */
+  staffId: staffId.default(""),
   role: roleSchema,
   active,
   /** "" = keep the current password */

@@ -120,7 +120,7 @@ export async function archiveLive(kind: "Customer" | "Karigar" | "Item", record:
 
 /** Add or edit a staff login. `pass` "" keeps the current password. Returns the server id. */
 export async function saveUserLive(
-  u: { id: string; name: string; mobile: string; role: Role; permissions: Permissions },
+  u: { id: string; name: string; mobile: string; staffId?: string; role: Role; permissions: Permissions },
   isNew: boolean,
   pass: string,
 ) {
@@ -130,6 +130,7 @@ export async function saveUserLive(
     ...(archived ? { id: archived.id, active: 1 } : isNew ? {} : { id: u.id }),
     name: u.name,
     mobile: u.mobile,
+    staffId: u.staffId ?? "",
     role: u.role,
     pass,
     permissions: u.permissions,
@@ -142,7 +143,7 @@ let permTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Save a user's permission ticks after a short pause (Users tab checkboxes). */
 export function queuePermissionsSave(
-  u: { id: string; name: string; mobile: string; role: Role; permissions: Permissions },
+  u: { id: string; name: string; mobile: string; staffId?: string; role: Role; permissions: Permissions },
   onError: (e: unknown) => void,
 ) {
   clearTimeout(permTimer);

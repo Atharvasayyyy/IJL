@@ -130,6 +130,8 @@ export interface User {
   name: string;
   /** Blank for demo preview users */
   mobile: string;
+  /** Short login name, e.g. "ADM01". Login works with it or with the mobile. */
+  staffId?: string;
   role: Role;
   active: number;
   /** JSON of the per-module rights from the Users design ("" = role defaults). Not enforced. */
@@ -494,6 +496,8 @@ export interface SaveUserInput {
   id?: string;
   name: string;
   mobile: string;
+  /** "" keeps the current one; a new user gets the next free one for the role (e.g. CNT02) */
+  staffId?: string;
   role: Role;
   active?: number;
   /** 12+ characters; required on create, "" keeps current */

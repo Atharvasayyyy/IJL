@@ -55,7 +55,7 @@ export function UsersTab() {
   const [deleting, setDeleting] = useState<User | null>(null);
 
   const q = search.trim().toLowerCase();
-  const rows = USERS.filter((u) => !q || u.name.toLowerCase().includes(q) || ROLE_LABEL[u.role].toLowerCase().includes(q) || u.mobile.includes(q));
+  const rows = USERS.filter((u) => !q || u.name.toLowerCase().includes(q) || ROLE_LABEL[u.role].toLowerCase().includes(q) || u.mobile.includes(q) || u.staffId.toLowerCase().includes(q));
   const selected = USERS.find((u) => u.id === selectedId) ?? USERS[0];
 
   return (
@@ -68,6 +68,7 @@ export function UsersTab() {
             <thead>
               <tr className="border-b border-outline-variant bg-surface-container-low">
                 <th className={THu}>Name</th>
+                <th className={THu}>Staff ID</th>
                 <th className={THu}>Mobile</th>
                 <th className={THu}>Role</th>
                 <th className={cn(THu, "text-right")}>Actions</th>
@@ -94,6 +95,7 @@ export function UsersTab() {
                       </button>
                       {u.id === SELF_USER_ID && <span className="ml-gutter-xs text-label-sm text-on-surface-variant">(you)</span>}
                     </td>
+                    <td className="px-gutter-md py-gutter-md font-mono text-body-md whitespace-nowrap text-on-surface">{u.staffId || "—"}</td>
                     <td className="px-gutter-md py-gutter-md text-body-md whitespace-nowrap text-on-surface tabular-nums">{mobileText(u.mobile)}</td>
                     <td className="px-gutter-md py-gutter-md">
                       <span className={cn("rounded-full px-gutter-sm py-gutter-xs text-label-sm whitespace-nowrap", ROLE_CHIP[u.role])}>{ROLE_LABEL[u.role]}</span>
@@ -109,7 +111,7 @@ export function UsersTab() {
                   </tr>
                 );
               })}
-              {rows.length === 0 && <EmptyRow cols={4}>{q ? `No users match “${search}”.` : "No users yet."}</EmptyRow>}
+              {rows.length === 0 && <EmptyRow cols={5}>{q ? `No users match “${search}”.` : "No users yet."}</EmptyRow>}
             </tbody>
           </table>
         </div>
@@ -242,6 +244,11 @@ function UserDialog({ editing, onClose, onSaved }: { editing: User | "new" | nul
       z.object({
         name: z.string().trim().min(1, "Enter the name").max(100, "Keep it under 100 characters"),
         mobile: z.string().min(1, "Enter the mobile number").refine(isMobile, "Enter a 10-digit mobile number"),
+        staffId: z
+          .string()
+          .trim()
+          .toUpperCase()
+          .refine((v) => v === "" || /^[A-Z][A-Z0-9-]{1,11}$/.test(v), "2–12 letters or digits, starting with a letter (e.g. CNT02)"),
         role: z.enum(ROLES as [Role, ...Role[]]),
         password: current
           ? z.string().refine((v) => v === "" || v.length >= PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters, or leave blank to keep it`)
@@ -251,7 +258,7 @@ function UserDialog({ editing, onClose, onSaved }: { editing: User | "new" | nul
   );
   type Form = z.infer<typeof schema>;
   const defaults = useMemo<Form>(
-    () => ({ name: current?.name ?? "", mobile: current ? mobileText(current.mobile) : "", role: current?.role ?? "Counter", password: "" }),
+    () => ({ name: current?.name ?? "", mobile: current ? mobileText(current.mobile) : "", staffId: current?.staffId ?? "", role: current?.role ?? "Counter", password: "" }),
     [current],
   );
   const {
@@ -268,11 +275,14 @@ function UserDialog({ editing, onClose, onSaved }: { editing: User | "new" | nul
     // Users sign in with their mobile, so it must be unique.
     const clash = USERS.find((u) => u.mobile === mobile && u !== current);
     if (clash) return setError("mobile", { message: `This mobile already belongs to ${clash.name}` });
+    // Users can also sign in with their Staff ID, so it must be unique too.
+    const idClash = v.staffId && USERS.find((u) => u.staffId === v.staffId && u !== current);
+    if (idClash) return setError("staffId", { message: `This Staff ID already belongs to ${idClash.name}` });
     if (isSelf && v.role !== "Admin") return setError("role", { message: "Keep your own admin account" });
     if (LIVE) {
       // Backend: POST /action/users.save (the password is stored hashed on the server).
       const permissions = current && current.role === v.role ? current.permissions : defaultPermissions(v.role);
-      const u: User = { id: current?.id ?? "", name: v.name, mobile, role: v.role, permissions };
+      const u: User = { id: current?.id ?? "", name: v.name, mobile, staffId: v.staffId, role: v.role, permissions };
       try {
         u.id = await saveUserLive(u, !current, v.password);
       } catch (e) {
@@ -281,12 +291,12 @@ function UserDialog({ editing, onClose, onSaved }: { editing: User | "new" | nul
       onSaved(u, !current);
     } else if (current) {
       const roleChanged = current.role !== v.role;
-      Object.assign(current, { name: v.name, mobile, role: v.role });
+      Object.assign(current, { name: v.name, mobile, staffId: v.staffId || current.staffId, role: v.role });
       if (roleChanged) current.permissions = defaultPermissions(v.role);
       changed();
       onSaved(current, false);
     } else {
-      const u: User = { id: newId("u"), name: v.name, mobile, role: v.role, permissions: defaultPermissions(v.role) };
+      const u: User = { id: newId("u"), name: v.name, mobile, staffId: v.staffId, role: v.role, permissions: defaultPermissions(v.role) };
       USERS.push(u);
       changed();
       onSaved(u, true);
@@ -303,6 +313,28 @@ function UserDialog({ editing, onClose, onSaved }: { editing: User | "new" | nul
           </label>
           <input id="u-name" placeholder="Enter full name" aria-invalid={!!errors.name} aria-describedby="u-name-error" className={fieldClass} {...register("name")} />
           <FieldError id="u-name-error" message={errors.name?.message} />
+        </div>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="u-staff-id" className={labelClass}>
+            Staff ID
+          </label>
+          <input
+            id="u-staff-id"
+            autoComplete="off"
+            autoCapitalize="characters"
+            placeholder={current ? "" : "Leave blank to get the next one (e.g. CNT02)"}
+            aria-invalid={!!errors.staffId}
+            aria-describedby="u-staff-id-note"
+            className={cn(fieldClass, "font-mono uppercase placeholder:font-sans placeholder:normal-case")}
+            {...register("staffId")}
+          />
+          {errors.staffId ? (
+            <FieldError id="u-staff-id-note" message={errors.staffId.message} />
+          ) : (
+            <span id="u-staff-id-note" className="text-label-sm text-on-surface-variant">
+              Signs in with this or the mobile number.
+            </span>
+          )}
         </div>
         <div className="grid grid-cols-1 gap-gutter-md sm:grid-cols-2">
           <div className="flex flex-col gap-gutter-xs">

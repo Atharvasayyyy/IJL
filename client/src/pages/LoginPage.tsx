@@ -83,7 +83,7 @@ export function LoginPage() {
       } catch (e) {
         const text =
           e instanceof ApiError && (e.status === 401 || e.status === 400)
-            ? "Check your Staff ID (10-digit mobile) and Password / PIN."
+            ? "Check your Staff ID or mobile number and your password."
             : e instanceof Error
               ? e.message
               : "Sign in failed.";
@@ -189,7 +189,7 @@ export function LoginPage() {
                     id="staff-id"
                     type="text"
                     autoComplete="username"
-                    placeholder="e.g. +91 98204 51120 or Staff ID"
+                    placeholder="e.g. ADM01 or 98204 51120"
                     aria-invalid={!!errors.staffId}
                     className={cn(inputClass, "pr-gutter-md pl-10")}
                     {...register("staffId")}

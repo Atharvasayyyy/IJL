@@ -183,12 +183,14 @@ export interface User {
   id: string;
   name: string;
   mobile: string;
+  /** Short login name, e.g. "ADM01" ("" = the server gives one) */
+  staffId: string;
   role: Role;
   /** TODO: new backend — per-module rights. Today access still follows the role. */
   permissions: Permissions;
 }
 
-const user = (id: string, name: string, mobile: string, role: Role): User => ({ id, name, mobile, role, permissions: defaultPermissions(role) });
+const user = (id: string, name: string, mobile: string, staffId: string, role: Role): User => ({ id, name, mobile, staffId, role, permissions: defaultPermissions(role) });
 
 /** u1 is the signed-in mock user (src/mocks/session.ts). */
 export let SELF_USER_ID = "u1";
@@ -197,9 +199,9 @@ export function setSelfUserId(id: string) {
   SELF_USER_ID = id;
 }
 export const USERS: User[] = [
-  user("u1", "Rajesh Mehta", "9000000301", "Admin"),
-  user("u2", "Vishal Parmar", "9000000302", "Workshop"),
-  user("u3", "Priya Deshmukh", "9000000303", "Counter"),
+  user("u1", "Rajesh Mehta", "9000000301", "ADM01", "Admin"),
+  user("u2", "Vishal Parmar", "9000000302", "WRK01", "Workshop"),
+  user("u3", "Priya Deshmukh", "9000000303", "CNT01", "Counter"),
 ];
 
 /** Summary chip for the permissions panel. */
