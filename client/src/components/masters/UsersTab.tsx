@@ -64,7 +64,7 @@ export function UsersTab() {
 
       <div className="grid grid-cols-1 items-start gap-gutter-lg lg:grid-cols-12">
         <div className={cn(CARD, "overflow-x-auto lg:col-span-7")}>
-          <table className="w-full min-w-[520px] border-collapse text-left">
+          <table className="stack w-full min-w-[520px] border-collapse text-left">
             <thead>
               <tr className="border-b border-outline-variant bg-surface-container-low">
                 <th className={THu}>Name</th>

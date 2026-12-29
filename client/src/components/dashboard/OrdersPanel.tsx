@@ -82,7 +82,7 @@ export function OrdersPanel({ dueDate, onClearDueDate }: { dueDate: string | nul
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left">
+        <table className="stack w-full border-collapse text-left">
           <thead>
             <tr className="border-b border-outline-variant bg-surface-container-low">
               {["Order No", "Customer", "Item & Purity", "Stage", "Delivery", "Status"].map((h) => (

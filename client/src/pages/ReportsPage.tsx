@@ -196,7 +196,7 @@ export function ReportsPage() {
 
               <div className={cn(CARD, "overflow-hidden")}>
                 <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left">
+                  <table className="stack w-full border-collapse text-left">
                     <thead>
                       <tr className="border-b border-outline-variant bg-surface-container-low">
                         <th className={TH}>Order No</th>

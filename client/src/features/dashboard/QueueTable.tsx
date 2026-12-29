@@ -32,7 +32,7 @@ export function QueueTable({
   if (!orders.length) return <EmptyQueue>{empty}</EmptyQueue>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[760px] text-left">
+      <table className="stack w-full min-w-[760px] text-left">
         <thead>
           <tr className="border-b border-outline-variant bg-surface-container-low">
             <th className={TH}>Order No</th>

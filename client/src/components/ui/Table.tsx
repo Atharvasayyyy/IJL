@@ -25,7 +25,7 @@ export function Table<T>({ columns, rows, rowKey, onRowClick, empty, className }
   if (!rows.length && empty) return <>{empty}</>;
   return (
     <div className={cn("overflow-x-auto", className)}>
-      <table className="w-full min-w-max text-sm">
+      <table className="stack w-full min-w-max text-sm">
         <thead>
           <tr className="border-b border-slate-200 bg-slate-50/70">
             {columns.map((c) => (

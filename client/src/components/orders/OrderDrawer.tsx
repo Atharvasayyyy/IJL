@@ -244,7 +244,7 @@ function Visits({ order }: { order: Order }) {
   if (!order.visits.length) return <p className="text-body-md text-on-surface-variant">No stage visits yet.</p>;
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-label-md">
+      <table className="stack w-full min-w-[640px] text-left text-label-md">
         <thead>
           <tr className="border-b border-outline-variant text-label-sm text-on-surface-variant">
             {["Stage", "Karigar", "Entered", "Exited", "At bench", "Transfer wait", "In (g)", "Out (g)"].map((h) => (

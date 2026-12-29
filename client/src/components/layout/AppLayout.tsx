@@ -4,6 +4,7 @@ import { Outlet } from "react-router";
 import { X } from "lucide-react";
 import { OrderDrawer } from "@/components/orders/OrderDrawer";
 import { useOverlay } from "@/components/ui/overlay";
+import { useStackedTables } from "@/hooks/useStackedTables";
 import { Sidebar, SidebarContent } from "./Sidebar";
 import { TopBar } from "./TopBar";
 
@@ -33,6 +34,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
 export function AppLayout() {
   const [menu, setMenu] = useState(false);
   const closeMenu = useCallback(() => setMenu(false), []);
+  useStackedTables(); // phones: tables become cards with column labels
   return (
     <div className="min-h-screen bg-surface-container-low text-on-surface print:bg-white">
       <Sidebar />

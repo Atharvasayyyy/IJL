@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Camera,
@@ -7,7 +7,6 @@ import {
   CameraOff,
   ExternalLink,
   PackageCheck,
-  ImageOff,
   ImageUp,
   LoaderCircle,
   RefreshCw,
@@ -20,6 +19,7 @@ import {
 import { useSession } from "@/auth/useSession";
 import { StagePill, StatusBadge, useToast } from "@/components/ui";
 import { OrderActionDialog } from "@/components/orders/OrderActionDialog";
+import { DesignPhoto } from "@/components/orders/DesignPhoto";
 import type { MoveOp, MoveOrderInput } from "@/api";
 import { fullOrder, undoIssue } from "@/data/moves";
 import { useOrderLink } from "@/hooks/useOrderLink";
@@ -133,6 +133,20 @@ export function ScanPage() {
 
   const camera = useQrCamera(onCamera);
 
+  // Phones and tablets show the order under the camera: bring it into view after each scan.
+  const resultBox = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (result.kind === "idle" || window.matchMedia("(min-width: 1024px)").matches) return;
+    resultBox.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [result]);
+
+  /** Back to the camera for the next card. */
+  const scanAnother = () => {
+    setResult({ kind: "idle" });
+    setMoved(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const submitTyped = (e: React.FormEvent) => {
     e.preventDefault();
     if (!typed.trim()) return;
@@ -211,18 +225,17 @@ export function ScanPage() {
         <div className="flex flex-col gap-gutter-xs">
           <h1 className="text-headline-lg-mobile text-on-surface sm:text-headline-lg">Scan Job Card QR</h1>
           <p className="text-body-md text-on-surface-variant">
-            Hold an A5 job card QR code inside the gold frame to inspect the order, then issue or receive it.
+            Hold the job card QR inside the gold frame, then issue or receive the order.
           </p>
         </div>
         <CameraChip state={camera.state} />
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-gutter-xl lg:grid-cols-12">
-        {/* Camera + manual entry */}
-        <div className="flex flex-col gap-gutter-lg lg:col-span-7">
+      {/* Phones and tablets: camera, then the scanned order, then typing. Computers: order on the right. */}
+      <div className="grid grid-cols-1 items-start gap-gutter-lg sm:gap-gutter-xl lg:grid-cols-12">
           <section
             aria-label="Camera QR Scanner"
-            className="flex min-h-[460px] flex-col items-center justify-between gap-gutter-lg rounded-xl bg-primary p-gutter-lg shadow-[0_2px_10px_rgba(30,42,68,0.12)] sm:p-gutter-xl"
+            className="order-1 flex flex-col items-center justify-between gap-gutter-md rounded-xl bg-primary p-gutter-md shadow-[0_2px_10px_rgba(30,42,68,0.12)] sm:gap-gutter-lg sm:p-gutter-xl lg:col-span-7 lg:row-start-1 lg:min-h-[460px]"
           >
             <div className="flex w-full flex-wrap items-center justify-between gap-gutter-sm">
               <span className="min-w-0 truncate text-label-md text-primary-container">Workshop Bench Scanner • {camera.label}</span>
@@ -240,7 +253,7 @@ export function ScanPage() {
             </div>
 
             {/* Gold viewfinder: the camera picture fills the frame */}
-            <div className="relative flex size-64 items-center justify-center overflow-hidden rounded-xl border-4 border-accent bg-on-primary/5">
+            <div className="relative flex aspect-square w-full max-w-72 items-center justify-center overflow-hidden rounded-xl border-4 border-accent bg-on-primary/5 lg:max-w-64">
               <video
                 ref={camera.videoRef}
                 muted
@@ -279,7 +292,7 @@ export function ScanPage() {
                 onClick={camera.switchCamera}
                 disabled={camera.devices.length < 2}
                 title={camera.devices.length < 2 ? "Only one camera found" : "Use the next camera"}
-                className="inline-flex h-10 items-center gap-gutter-xs rounded-lg border border-on-primary/25 px-gutter-md text-on-primary transition-colors duration-100 hover:bg-on-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-11 items-center gap-gutter-xs rounded-lg border border-on-primary/25 px-gutter-md text-on-primary transition-colors duration-100 hover:bg-on-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <SwitchCamera className="size-[18px]" aria-hidden />
                 <span className="text-label-md">Switch Camera</span>
@@ -288,7 +301,7 @@ export function ScanPage() {
           </section>
 
           {/* Without a camera: type, USB scanner, or a photo of the QR */}
-          <form onSubmit={submitTyped} className="flex flex-col gap-gutter-sm rounded-xl bg-surface p-gutter-lg shadow-[0_2px_10px_rgba(30,42,68,0.06)]">
+          <form onSubmit={submitTyped} className="flex flex-col gap-gutter-sm rounded-xl bg-surface p-gutter-md shadow-[0_2px_10px_rgba(30,42,68,0.06)] sm:p-gutter-lg order-3 lg:order-none lg:col-span-7 lg:row-start-2">
             <label htmlFor="scan-code" className="text-label-md text-on-surface">
               No camera? Type the order number or use a USB scanner
             </label>
@@ -298,18 +311,21 @@ export function ScanPage() {
                 value={typed}
                 onChange={(e) => setTyped(e.target.value)}
                 autoComplete="off"
-                autoFocus
+                // Phones: no keyboard popping up over the camera.
+              autoFocus={window.matchMedia("(min-width: 1024px)").matches}
+              inputMode="text"
+              enterKeyHint="search"
                 placeholder="JW24001"
-                className="h-11 min-w-0 flex-1 rounded-lg border border-outline-variant bg-surface-container-low px-gutter-md font-mono text-body-md text-on-surface uppercase placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-accent focus:outline-none"
+                className="h-12 min-w-0 basis-full rounded-lg border sm:basis-auto sm:flex-1 border-outline-variant bg-surface-container-low px-gutter-md font-mono text-body-md text-on-surface uppercase placeholder:text-on-surface-variant focus:border-primary focus:ring-2 focus:ring-accent focus:outline-none"
               />
-              <button type="submit" className="h-11 rounded-lg bg-primary px-gutter-lg text-label-lg text-on-primary hover:opacity-95">
+              <button type="submit" className="h-12 flex-1 rounded-lg bg-primary px-gutter-lg text-label-lg text-on-primary hover:opacity-95 sm:flex-none">
                 Find
               </button>
               <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
                 disabled={reading}
-                className="inline-flex h-11 items-center gap-gutter-xs rounded-lg border border-outline-variant bg-surface px-gutter-md text-label-md text-on-surface hover:bg-surface-container-low disabled:opacity-60"
+                className="inline-flex h-12 flex-1 items-center justify-center gap-gutter-xs rounded-lg border border-outline-variant bg-surface px-gutter-md sm:flex-none text-label-md text-on-surface hover:bg-surface-container-low disabled:opacity-60"
               >
                 {reading ? <LoaderCircle className="size-[18px] animate-spin" aria-hidden /> : <ImageUp className="size-[18px]" aria-hidden />}
                 Read QR from photo
@@ -322,16 +338,16 @@ export function ScanPage() {
               </p>
             )}
           </form>
-        </div>
 
-        {/* Scanned order */}
+        {/* Scanned order (second on phones, so it shows right under the camera) */}
         <section
+          ref={resultBox}
           aria-label="Scanned Order Summary"
           aria-live="polite"
-          className="flex flex-col gap-gutter-lg rounded-xl bg-surface p-gutter-lg shadow-[0_2px_10px_rgba(30,42,68,0.06)] sm:p-gutter-xl lg:col-span-5"
+          className="order-2 flex scroll-mt-36 flex-col gap-gutter-md rounded-xl bg-surface p-gutter-md shadow-[0_2px_10px_rgba(30,42,68,0.06)] sm:gap-gutter-lg sm:p-gutter-xl lg:order-none lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1"
         >
           {result.kind === "idle" && (
-            <div className="flex min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center text-on-surface-variant">
+            <div className="flex min-h-[180px] lg:min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center text-on-surface-variant">
               <ScanQrCode className="size-12 text-outline" aria-hidden />
               <p className="text-title-md text-on-surface">Waiting for a job card</p>
               <p className="max-w-xs text-body-md">Show the QR on an A5 job card to the camera. The order appears here.</p>
@@ -339,7 +355,7 @@ export function ScanPage() {
           )}
 
           {result.kind === "missing" && (
-            <div className="flex min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center">
+            <div className="flex min-h-[180px] lg:min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center">
               <SearchX className="size-12 text-error" aria-hidden />
               <p className="text-title-md text-on-surface">
                 Order <span className="font-mono">{result.no}</span> not found
@@ -349,7 +365,7 @@ export function ScanPage() {
           )}
 
           {result.kind === "delivered" && (
-            <div role="status" className="flex min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center">
+            <div role="status" className="flex min-h-[180px] lg:min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center">
               <CircleCheck className="size-12 text-success-text" aria-hidden />
               <p className="text-title-md text-on-surface">
                 Order <span className="font-mono">{result.no}</span> delivered
@@ -359,7 +375,7 @@ export function ScanPage() {
           )}
 
           {result.kind === "foreign" && (
-            <div className="flex min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center">
+            <div className="flex min-h-[180px] lg:min-h-[300px] flex-col items-center justify-center gap-gutter-sm text-center">
               <SearchX className="size-12 text-warning" aria-hidden />
               <p className="text-title-md text-on-surface">This QR is not an IJPL job card</p>
               <p className="max-w-xs text-body-md break-all text-on-surface-variant">It reads: “{result.text.slice(0, 80)}”</p>
@@ -371,28 +387,16 @@ export function ScanPage() {
               <header className="flex items-center justify-between gap-gutter-md border-b border-outline-variant pb-gutter-md">
                 <div className="flex flex-col">
                   <span className="text-label-sm tracking-wider text-on-surface-variant uppercase">Scanned Order</span>
-                  <span className="font-mono text-headline-lg text-on-surface tabular-nums">{scan.order.no}</span>
+                  <span className="font-mono text-headline-lg-mobile text-on-surface tabular-nums sm:text-headline-lg">{scan.order.no}</span>
                 </div>
                 <StatusBadge status={scan.order.status} />
               </header>
 
-              <div className="flex items-center gap-gutter-md">
-                {scan.photo ? (
-                  <img
-                    src={scan.photo}
-                    alt={`Design photo for ${scan.order.no}`}
-                    className="size-24 shrink-0 rounded-xl border border-outline-variant object-cover"
-                  />
-                ) : (
-                  <div
-                    className="flex size-24 shrink-0 items-center justify-center rounded-xl border border-dashed border-outline bg-surface-container-low text-outline"
-                    title="No design photo"
-                  >
-                    <ImageOff className="size-7" aria-label="No design photo" />
-                  </div>
-                )}
+              {/* Phones: big photo on top (tap for full screen). Larger screens: photo beside the details. */}
+              <div className="flex flex-col gap-gutter-md sm:flex-row sm:items-center">
+                <DesignPhoto src={scan.photo} orderNo={scan.order.no} className="aspect-[4/3] w-full shrink-0 sm:aspect-square sm:w-36" />
                 <div className="flex min-w-0 flex-col gap-gutter-xs">
-                  <span className="text-title-lg text-on-surface">{scan.order.customer}</span>
+                  <span className="text-title-lg break-words text-on-surface">{scan.order.customer}</span>
                   <span className="text-body-md text-on-surface-variant">{scan.typeLabel}</span>
                   <span className="text-label-md text-on-surface tabular-nums">
                     {formatWeight(scan.weightMg)} • {formatTouch(scan.order.touch)}
@@ -435,7 +439,7 @@ export function ScanPage() {
                     disabled={!allowed || busy}
                     aria-busy={busy}
                     title={allowed ? undefined : notAllowed}
-                    className="inline-flex h-12 w-full items-center justify-center gap-gutter-xs rounded-lg bg-accent px-gutter-lg text-on-accent shadow-sm transition-colors duration-100 hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-gutter-xs rounded-lg bg-accent px-gutter-lg py-gutter-xs text-center text-on-accent shadow-sm transition-colors duration-100 hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {action.kind === "issue" ? (
                       <>
@@ -467,14 +471,22 @@ export function ScanPage() {
                 )}
                 {!allowed && action && action.kind !== "hold" && action.kind !== "none" && <p className="text-center text-label-sm text-on-surface-variant">{notAllowed}</p>}
 
-                <div className="flex justify-center">
+                <div className="grid grid-cols-2 gap-gutter-sm lg:flex lg:justify-center">
                   <button
                     type="button"
                     onClick={() => openOrder(scan.order.no)}
-                    className="inline-flex items-center justify-center gap-gutter-xs py-gutter-xs text-label-md text-primary hover:underline"
+                    className="inline-flex h-11 items-center justify-center gap-gutter-xs rounded-lg border border-outline-variant text-label-md text-primary hover:bg-surface-container-low lg:h-auto lg:border-0 lg:py-gutter-xs lg:hover:bg-transparent lg:hover:underline"
                   >
                     <span>View full order</span>
                     <ExternalLink className="size-4" aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={scanAnother}
+                    className="inline-flex h-11 items-center justify-center gap-gutter-xs rounded-lg border border-outline-variant text-label-md text-on-surface hover:bg-surface-container-low lg:hidden"
+                  >
+                    <ScanQrCode className="size-4" aria-hidden />
+                    <span>Scan next</span>
                   </button>
                 </div>
               </div>

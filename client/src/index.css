@@ -189,3 +189,91 @@
     transform: none;
   }
 }
+
+/* Phones: tables marked "stack" show each row as a card. Each cell gets its column name as a
+   small label (data-label, filled by useStackedTables in AppLayout). The first cell is the
+   card's title. Tablets and computers keep the normal table. */
+@media (max-width: 639.98px) {
+  table.stack,
+  table.stack tbody,
+  table.stack tfoot,
+  table.stack tr,
+  table.stack td,
+  table.stack tbody th,
+  table.stack tfoot th {
+    display: block;
+    width: 100%;
+  }
+  table.stack {
+    min-width: 0 !important;
+  }
+  table.stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  table.stack tbody tr,
+  table.stack tfoot tr {
+    margin: 0 0 12px;
+    padding: 8px 14px;
+    border: 1px solid var(--color-outline-variant) !important;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+  table.stack tbody tr:last-child {
+    margin-bottom: 0;
+  }
+  table.stack td,
+  table.stack tbody th,
+  table.stack tfoot th {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 40px;
+    padding: 6px 0 !important;
+    border: 0 !important;
+    text-align: right !important;
+    white-space: normal;
+  }
+  table.stack td::before,
+  table.stack tbody th::before,
+  table.stack tfoot th::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    max-width: 45%;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--color-slate-500);
+  }
+  table.stack td > *,
+  table.stack tbody th > * {
+    min-width: 0;
+  }
+  /* The first cell is the card title: no label, left aligned, a line under it. */
+  table.stack tr > :first-child {
+    justify-content: flex-start;
+    text-align: left !important;
+    padding-bottom: 10px !important;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--color-outline-variant) !important;
+  }
+  table.stack tr > :first-child::before,
+  table.stack td[data-label=""]::before {
+    content: none;
+  }
+  /* An unlabelled cell holding only an arrow icon ("open") adds nothing on a card: the whole card opens. */
+  table.stack td[data-label=""]:has(> svg:only-child) {
+    display: none;
+  }
+  /* A lone cell (e.g. "No orders" spanning all columns) is centred. */
+  table.stack tr > :only-child {
+    justify-content: center;
+    text-align: center !important;
+    border-bottom: 0 !important;
+  }
+}

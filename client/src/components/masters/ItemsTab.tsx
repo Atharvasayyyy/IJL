@@ -44,7 +44,7 @@ export function ItemsTab() {
       <Toolbar search={search} onSearch={setSearch} placeholder="Search items by name or category..." onAdd={() => setEditing("new")} />
 
       <div className={cn(CARD, "overflow-x-auto")}>
-        <table className="w-full min-w-[480px] border-collapse text-left">
+        <table className="stack w-full min-w-[480px] border-collapse text-left">
           <thead>
             <tr className="border-b border-outline-variant bg-surface-container-low">
               <th className={TH}>Item Name</th>
