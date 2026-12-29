@@ -27,6 +27,7 @@ const matches = (r: Route, method: string, path: string) =>
 
 export function createHandler(store: Store, sessions: Sessions, config: AppConfig) {
   return async (req: IncomingMessage, res: ServerResponse) => {
+    if (process.env.VERCEL) restoreVercelPath(req);
     const path = req.url?.split("?")[0] || "/";
     const method = req.method || "GET";
     const send = sender(res);
@@ -70,4 +71,16 @@ export function createHandler(store: Store, sessions: Sessions, config: AppConfi
       send({ error: errorMessage(e) }, 400);
     }
   };
+}
+
+/**
+ * On Vercel, vercel.json sends every request to /api and passes the real path as ?__path=…
+ * (otherwise every request would arrive as "/api"). Put the real path back.
+ */
+function restoreVercelPath(req: IncomingMessage) {
+  const url = new URL(req.url || "/", "http://x");
+  if (!url.searchParams.has("__path")) return;
+  const path = "/" + (url.searchParams.get("__path") || "").replace(/^\/+/, "");
+  url.searchParams.delete("__path");
+  req.url = path + url.search;
 }
