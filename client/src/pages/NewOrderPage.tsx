@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { LoaderCircle, Pencil, Printer, RotateCcw } from "lucide-react";
+import { LoaderCircle, Mic, Pencil, Printer, RotateCcw, Square } from "lucide-react";
 import type { Metal } from "@/api";
 import { Modal, useToast } from "@/components/ui";
 import { CustomerField, type Customer } from "@/components/new-order/CustomerField";
@@ -11,6 +11,8 @@ import { PhotoUpload, type Photo } from "@/components/new-order/PhotoUpload";
 import { ProcessTimeline } from "@/components/new-order/ProcessTimeline";
 import { RiskCheck } from "@/components/new-order/RiskCheck";
 import { Segmented } from "@/components/new-order/Segmented";
+import { NewCustomerDialog, type NewCustomer } from "@/components/new-order/NewCustomerDialog";
+import { SPEECH_LANGUAGES, useSpeech } from "@/hooks/useSpeech";
 import { FieldError, Required, fieldClass, labelClass } from "@/components/new-order/styles";
 import { cn } from "@/lib/cn";
 import { useFilters } from "@/lib/filters";
@@ -48,6 +50,9 @@ const rupees = z
   .trim()
   .refine((v) => v === "" || /^\d{1,8}(\.\d{1,2})?$/.test(v.replace(/,/g, "")), "Enter an amount like 15000 or 15000.50");
 
+/** Touch / Purity choices (the shop's standard touches), plus "Other" for anything else. */
+const TOUCHES = ["92", "84", "76", "59", "38"];
+
 /** Indian mobile: strip spaces/()+- and a leading 91, then exactly 10 digits (old backend rule). */
 const normalizeMobile = (x: string) => x.trim().replace(/[\s()+-]/g, "").replace(/^91(?=\d{10}$)/, "");
 
@@ -83,14 +88,15 @@ const schema = z
       .refine((v) => Number(v) > 0, "Weight must be more than 0"),
     metal: z.custom<Metal>((v) => typeof v === "string"),
     owner: z.enum(["Customer", "IJPL"], { message: "Choose whose metal it is" }),
-    photo: z.custom<Photo | null>((p) => p === null || typeof p === "object"),
+    /** Up to 6 design photos; the first is the main one */
+    photos: z.array(z.custom<Photo>((p) => typeof p === "object" && p !== null)).max(6, "Up to 6 photos"),
   })
   .superRefine((v, ctx) => {
     if (v.kind === "Repeat" && !v.reason)
       ctx.addIssue({ code: "custom", path: ["reason"], message: "Record why this work is repeated" });
-    // A repeat linked to its original order reuses the original's photo.
-    if (!v.photo && !(v.kind === "Repeat" && v.repeat))
-      ctx.addIssue({ code: "custom", path: ["photo"], message: "Add a design photo" });
+    // A repeat linked to its original order reuses the original's photos.
+    if (!v.photos.length && !(v.kind === "Repeat" && v.repeat))
+      ctx.addIssue({ code: "custom", path: ["photos"], message: "Add a design photo" });
   });
 
 type FormIn = z.input<typeof schema>;
@@ -142,6 +148,7 @@ export function NewOrderPage() {
     setError,
     clearErrors,
     setFocus,
+    getValues,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<FormIn, unknown, Form>({
     resolver: zodResolver(schema),
@@ -161,7 +168,7 @@ export function NewOrderPage() {
       weight: "",
       metal: "Yellow gold",
       owner: "Customer",
-      photo: null,
+      photos: [],
     },
   });
 
@@ -170,7 +177,7 @@ export function NewOrderPage() {
   const due = watch("due");
   const metal = watch("metal");
   const owner = watch("owner");
-  const photo = watch("photo");
+  const photos = watch("photos");
   const customerName = watch("customerName");
   const mobile = watch("mobile");
   const repeat = watch("repeat");
@@ -238,7 +245,30 @@ export function NewOrderPage() {
   const pickCustomer = (c: Customer) => {
     setValue("customerName", c.name, { shouldDirty: true, shouldValidate: true });
     setValue("mobile", c.mobile, { shouldDirty: true, shouldValidate: true });
+    setExtra({ company: "", city: "" });
   };
+
+  // "Add New" customer: company and city go to the Customer Master with the order.
+  const [addingCustomer, setAddingCustomer] = useState(false);
+  const [extra, setExtra] = useState({ company: "", city: "" });
+  const applyNewCustomer = (c: NewCustomer) => {
+    setValue("customerName", c.name, { shouldDirty: true, shouldValidate: true });
+    setValue("mobile", c.mobile, { shouldDirty: true, shouldValidate: true });
+    setExtra({ company: c.company, city: c.city });
+    setAddingCustomer(false);
+  };
+
+  // Touch / Purity: a standard touch from the list, or "Other" to type one.
+  const [touchOther, setTouchOther] = useState(false);
+  const touchChoice = touchOther ? "other" : TOUCHES.includes(touch.trim()) ? touch.trim() : "";
+
+  // Notes by voice: each spoken phrase is added to the end of the notes.
+  const [speechLang, setSpeechLang] = useState<string>(SPEECH_LANGUAGES[0].code);
+  const speech = useSpeech((text) => {
+    if (!text) return;
+    const now = getValues("notes");
+    setValue("notes", (now.trim() ? now.trimEnd() + " " : "") + text, { shouldDirty: true, shouldValidate: true });
+  });
 
   const onSubmit = handleSubmit(async (v) => {
     if (v.due && v.due < day) return setError("due", { message: "Delivery cannot be before the order date" });
@@ -252,9 +282,10 @@ export function NewOrderPage() {
     const itemLabel = ITEMS.find((i) => i.id === v.item)?.name;
     let no: string;
     if (LIVE) {
-      // Backend: POST /action/orders.book (adds a new customer to the master, stores the photo).
+      // Backend: POST /action/orders.book (adds a new customer to the master, stores the first
+      // photo), then one orders.photo per extra photo.
       try {
-        no = await bookLive({
+        const saved = await bookLive({
           typeId: type.id,
           kind: v.kind,
           reason: v.reason,
@@ -270,10 +301,18 @@ export function NewOrderPage() {
           charges: v.charges,
           notes: v.notes,
           repeat: v.kind === "Repeat" ? v.repeat : "",
-          // No new photo on a linked repeat: the server reuses the original's photo.
-          photo: v.photo?.dataUrl ?? "",
+          company: extra.company,
+          city: extra.city,
+          // No new photo on a linked repeat: the server reuses the original's photos.
+          photos: v.photos.map((p) => p.dataUrl),
         }, requestId.current);
         requestId.current = crypto.randomUUID();
+        no = saved.no;
+        if (saved.photosFailed)
+          toast.error(
+            `Order ${no} is saved, but ${saved.photosFailed} of the photos could not be added. ` +
+              (saved.problem ? saved.problem : "Check the internet and add them again."),
+          );
       } catch (e) {
         toast.error(e);
         return;
@@ -298,7 +337,8 @@ export function NewOrderPage() {
       advance: v.advance ? Math.round(Number(v.advance.replace(/,/g, "")) * 100) : null,
       due: delivery,
       staff: MOCK_USER.name.split(" ")[0]!,
-      photo: v.photo?.dataUrl ?? linked?.photo ?? null,
+      photo: v.photos[0]?.dataUrl ?? linked?.photo ?? null,
+      photos: v.photos.length ? v.photos.slice(1).map((p) => p.dataUrl) : (linked?.photos ?? []),
       notes: v.notes,
       repeat: v.kind === "Repeat" ? v.repeat : "",
       reason: v.reason,
@@ -308,7 +348,7 @@ export function NewOrderPage() {
     navigate(intentRef.current === "print" ? `/orders/${no}/job-card?print=1` : "/dashboard");
   });
 
-  const cancel = () => (isDirty || photo ? setConfirmLeave(true) : navigate(-1));
+  const cancel = () => (isDirty || photos.length ? setConfirmLeave(true) : navigate(-1));
 
   const dueField = register("due");
 
@@ -472,7 +512,7 @@ export function NewOrderPage() {
               </select>
               <span id="repeat-of-note" className="text-label-sm text-on-surface-variant">
                 {linked
-                  ? `Linked to ${linked.no}: its design photo is reused unless you add a new one.`
+                  ? `Linked to ${linked.no}: its design photos are reused unless you add new ones.`
                   : "Enter the customer's mobile below to list their earlier orders."}
               </span>
             </div>
@@ -512,14 +552,13 @@ export function NewOrderPage() {
               status={customerStatus}
               onPick={pickCustomer}
               onAddNew={() => {
-                setValue("customerName", "", { shouldDirty: true });
-                setValue("mobile", "", { shouldDirty: true });
                 clearErrors(["customerName", "mobile"]);
-                setFocus("customerName");
+                setAddingCustomer(true);
               }}
               onContact={({ name, mobile }) => {
                 setValue("customerName", name, { shouldDirty: true, shouldValidate: true });
                 setValue("mobile", mobile, { shouldDirty: true, shouldValidate: true });
+                setExtra({ company: "", city: "" });
               }}
               onContactsUnsupported={() =>
                 toast.info("Import from Contacts works in Chrome on Android phones. Type the details here instead.")
@@ -587,16 +626,38 @@ export function NewOrderPage() {
                 Touch / Purity %
                 <Required />
               </label>
-              <input
+              <select
                 id="purity"
-                type="text"
-                inputMode="decimal"
-                placeholder="e.g. 83.50"
+                value={touchChoice}
                 aria-invalid={!!errors.touch}
                 aria-describedby={errors.touch ? "purity-error" : undefined}
                 className={cn(fieldClass, "tabular-nums")}
-                {...register("touch")}
-              />
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setTouchOther(v === "other");
+                  setValue("touch", v === "other" ? "" : v, { shouldDirty: true, shouldValidate: v !== "other" });
+                  if (v === "other") setTimeout(() => setFocus("touch"));
+                }}
+              >
+                <option value="">Select purity...</option>
+                {TOUCHES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+                <option value="other">Other…</option>
+              </select>
+              {touchOther && (
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Type the purity, e.g. 83.50"
+                  aria-label="Other purity"
+                  aria-invalid={!!errors.touch}
+                  className={cn(fieldClass, "mt-gutter-xs tabular-nums")}
+                  {...register("touch")}
+                />
+              )}
               <FieldError id="purity-error" message={errors.touch?.message} />
             </div>
 
@@ -652,9 +713,40 @@ export function NewOrderPage() {
 
           {/* Notes */}
           <div className="flex flex-col gap-gutter-xs border-t border-outline-variant pt-gutter-lg">
-            <label htmlFor="order-notes" className={labelClass}>
-              Notes
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <label htmlFor="order-notes" className={labelClass}>
+                Notes
+              </label>
+              {speech.supported && (
+                <div className="flex items-center gap-gutter-xs">
+                  <select
+                    aria-label="Speaking language"
+                    value={speechLang}
+                    disabled={speech.listening}
+                    onChange={(e) => setSpeechLang(e.target.value)}
+                    className="h-10 rounded-lg border border-outline-variant bg-surface px-gutter-sm text-label-md text-on-surface"
+                  >
+                    {SPEECH_LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => (speech.listening ? speech.stop() : speech.start(speechLang))}
+                    aria-pressed={speech.listening}
+                    className={cn(
+                      "inline-flex h-10 items-center gap-gutter-xs rounded-lg px-gutter-md text-label-md",
+                      speech.listening ? "animate-pulse bg-error text-on-primary" : "bg-accent-container text-on-accent-container hover:opacity-90",
+                    )}
+                  >
+                    {speech.listening ? <Square className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
+                    {speech.listening ? "Stop" : "Speak"}
+                  </button>
+                </div>
+              )}
+            </div>
             <textarea
               id="order-notes"
               rows={3}
@@ -665,27 +757,37 @@ export function NewOrderPage() {
               className={cn(fieldClass, "h-auto py-gutter-sm")}
               {...register("notes")}
             />
+            {speech.listening && (
+              <span role="status" className="text-label-sm text-on-surface-variant">
+                Listening… {speech.interim && <em className="text-on-surface">{speech.interim}</em>}
+              </span>
+            )}
+            {speech.problem && (
+              <span role="alert" className="text-label-sm text-error-text">
+                {speech.problem}
+              </span>
+            )}
             <FieldError id="notes-error" message={errors.notes?.message} />
           </div>
 
           {/* Section 4: design photo */}
           <div className="flex flex-col gap-gutter-sm border-t border-outline-variant pt-gutter-lg">
             <span className={labelClass}>
-              Design Photo
+              Design Photos
               {!linked && <Required />}
             </span>
-            {linked && !photo && (
+            {linked && !photos.length && (
               <div className="flex items-center gap-gutter-md rounded-lg border border-accent/40 bg-accent-container/40 p-gutter-sm">
                 {linked.photo ? (
                   <img src={linked.photo} alt={`Design photo of ${linked.no}`} className="size-16 shrink-0 rounded-lg border border-outline-variant object-cover" />
                 ) : null}
-                <span className="text-label-md text-on-surface">Reusing the design photo of {linked.no}. Add a photo below only if the design changed.</span>
+                <span className="text-label-md text-on-surface">Reusing the design photos of {linked.no}. Add photos below only if the design changed.</span>
               </div>
             )}
             <PhotoUpload
-              value={photo}
-              onChange={(p) => setValue("photo", p, { shouldDirty: true, shouldValidate: true })}
-              error={errors.photo?.message}
+              value={photos}
+              onChange={(p) => setValue("photos", p, { shouldDirty: true, shouldValidate: true })}
+              error={errors.photos?.message}
               errorId="photo-error"
             />
           </div>
@@ -731,6 +833,13 @@ export function NewOrderPage() {
           {LIVE && <RiskCheck estimate={estimate.data} loading={estimate.isFetching} error={estimate.error} ready={ready} />}
         </div>
       </form>
+
+      <NewCustomerDialog
+        open={addingCustomer}
+        initial={customerStatus === "new" ? { name: customerName.trim(), mobile } : undefined}
+        onClose={() => setAddingCustomer(false)}
+        onDone={applyNewCustomer}
+      />
 
       <Modal
         open={confirmLeave}

@@ -275,8 +275,10 @@ export interface StoredOrder {
   touch: number;
   owner: "Customer" | "IJPL";
   kind: "New" | "Repeat";
-  /** Photo UUID → photoUrl() */
+  /** Photo UUID → photoUrl() (the main design photo) */
   photo: string;
+  /** Extra design photo UUIDs (2nd to 6th), added with "orders.photo" */
+  photos?: string[];
   metal: Metal;
   /** paise, null if empty or hidden */
   advance: number | null;

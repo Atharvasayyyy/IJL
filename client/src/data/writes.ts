@@ -32,17 +32,23 @@ export interface BookInput {
   notes: string;
   /** Original order number of a linked repeat ("" = not linked) */
   repeat: string;
-  /** Design photo as data URL; "" = reuse the linked original's photo */
-  photo: string;
+  /** Design photos as data URLs (already made smaller); [] = reuse the linked original's photos */
+  photos: string[];
+  /** For a new customer: saved to the Customer Master with the order */
+  company?: string;
+  city?: string;
 }
 
 /**
- * Books the order on the server. Returns the new order number.
+ * Books the order on the server with its first photo, then adds each extra photo with its own
+ * request ("orders.photo"): one request per photo stays under the hosting's 4.5 MB request limit.
+ * Returns the new order number and how many extra photos could not be added.
  * Pass the same `requestId` for every attempt of one form: if an earlier attempt was saved but its
  * reply was lost, the server returns that order instead of booking it twice.
  * (src/api bookOrder() takes a File; the form already holds a data URL, so `write` is used directly.)
  */
 export async function bookLive(v: BookInput, requestId?: string) {
+  const [first, ...more] = v.photos;
   const close = String(liveDesk?.settings.calendar.close ?? 21).padStart(2, "0");
   const { id } = await write("orders.book", {
     version: liveDesk?.version,
@@ -62,10 +68,22 @@ export async function bookLive(v: BookInput, requestId?: string) {
     // Sent only when changed by hand (at closing time); otherwise the server uses its route plan.
     ...(v.due ? { due: `${v.due}T${close}:00` } : {}),
     ...(v.repeat ? { repeat: v.repeat } : {}),
-    ...(v.photo ? { image: v.photo } : {}),
+    ...(v.company ? { company: v.company } : {}),
+    ...(v.city ? { city: v.city } : {}),
+    ...(first ? { image: first } : {}),
   }, requestId);
+  let photosFailed = 0;
+  let problem = "";
+  for (const image of more) {
+    try {
+      await write("orders.photo", { no: id, image });
+    } catch (e) {
+      photosFailed++;
+      problem = e instanceof Error ? e.message : "";
+    }
+  }
   await refreshDesk();
-  return id;
+  return { no: id, photosFailed, problem };
 }
 
 /* ---------------- Masters ---------------- */

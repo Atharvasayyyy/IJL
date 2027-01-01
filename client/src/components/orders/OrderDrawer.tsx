@@ -12,6 +12,7 @@ import { artisanName, formatDuration, formatMoney, formatStamp, formatTouch, for
 import { orderActions } from "@/lib/orders";
 import { useMastersVersion } from "@/mocks/masters";
 import { OrderActionDialog } from "./OrderActionDialog";
+import { MorePhotos } from "./DesignPhoto";
 
 type Tab = "details" | "visits" | "history" | "prediction";
 
@@ -115,6 +116,8 @@ export function OrderDrawer() {
             </div>
             <OrderQr no={order.no} className="size-24 shrink-0 rounded-lg border border-outline-variant" />
           </section>
+          {/* Extra design photos (2nd to 6th); tap one for full screen. */}
+          <MorePhotos photos={(order.photos ?? []).map((id) => (/^(data:|blob:|https?:|\/)/.test(id) ? id : photoUrl(id)))} orderNo={order.no} />
 
           {/* Stage tracker */}
           <section className="rounded-xl border border-outline-variant p-gutter-md">

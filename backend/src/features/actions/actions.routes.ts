@@ -15,7 +15,7 @@ export const actionRoutes: Route[] = [
       if (action === "users.save" && config.demo && body.id === user.id) throw Error("Keep the demo administrator");
       // Photos are converted before the database transaction (it is slow).
       const jpg =
-        action === "orders.book" && body.image && ["Admin", "Counter"].includes(user.role)
+        (action === "orders.book" || action === "orders.photo") && body.image && ["Admin", "Counter"].includes(user.role)
           ? await processPhoto(body.image)
           : null;
       // The session may have expired while the photo was processed.

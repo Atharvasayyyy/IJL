@@ -106,12 +106,26 @@ function Sheet({
   const full = format === "Full";
   const notes = card.notes?.trim();
 
-  const photo = card.photo ? (
-    <img
-      src={card.photo}
-      alt={`Jewellery design photo for order ${card.no}`}
-      className={cn("w-full rounded-lg border border-outline object-contain grayscale contrast-125", full ? "h-full max-h-[330px]" : "max-h-[170px]")}
-    />
+  // Every design photo of the order (up to 6) on this one A5 sheet: 1 fills the box, 2 side by
+  // side, 3–4 in a 2×2 grid, 5–6 in a 3×2 grid. Photos are 1600 px, so they stay sharp on paper.
+  const images = [card.photo, ...(card.photos ?? [])].filter((x): x is string => !!x);
+  // Full layout with several photos: a taller box (the A5 page has room), so each photo prints larger.
+  const box = full ? (images.length > 1 ? 450 : 330) : 170;
+  const cols = images.length <= 1 ? 1 : images.length <= 4 ? 2 : 3;
+  const rows = Math.ceil(images.length / cols);
+  const cell = images.length <= 2 ? box : Math.floor((box - (rows - 1) * 8) / rows);
+  const photo = images.length ? (
+    <div className={cn("grid w-full gap-2", cols === 2 && "grid-cols-2", cols === 3 && "grid-cols-3")}>
+      {images.map((src, i) => (
+        <img
+          key={src}
+          src={src}
+          alt={`Jewellery design photo ${i + 1} of ${images.length} for order ${card.no}`}
+          style={{ maxHeight: cell, height: images.length > 2 ? cell : undefined }}
+          className="w-full rounded-lg border border-outline object-contain grayscale"
+        />
+      ))}
+    </div>
   ) : (
     <div
       className={cn(
@@ -182,7 +196,7 @@ function Sheet({
         <section aria-label="Design Photo and Notes" className="grid grid-cols-1 items-stretch gap-gutter-lg @xl:grid-cols-12">
           <div className="flex flex-col overflow-hidden rounded-lg border border-on-surface @xl:col-span-7">
             <div className="flex items-center justify-between border-b border-on-surface bg-surface-container-low px-gutter-md py-gutter-xs">
-              <span className="text-label-md tracking-wider text-on-surface uppercase">Design Photo</span>
+              <span className="text-label-md tracking-wider text-on-surface uppercase">{images.length > 1 ? `Design Photos (${images.length})` : "Design Photo"}</span>
               <span className="text-label-sm text-on-surface-variant">B&amp;W Print Mode</span>
             </div>
             <div className="flex min-h-[260px] flex-1 items-center justify-center bg-surface p-gutter-md @xl:min-h-[340px]">{photo}</div>
@@ -255,14 +269,30 @@ export function JobCardPage() {
   const format: Format = (LIVE ? liveDesk?.settings.format : undefined) ?? "Full";
 
   // Print once the requested copies are on the page; then back to the screen view.
+  // The design photos are waited for (up to 10 s), so none prints as an empty box.
   useEffect(() => {
     if (!printing) return;
-    const t = setTimeout(() => {
+    let stop = false;
+    const t = setTimeout(async () => {
+      const pending = [...document.querySelectorAll<HTMLImageElement>(".job-card-sheet img")]
+        .filter((img) => !img.complete)
+        .map(
+          (img) =>
+            new Promise((done) => {
+              img.addEventListener("load", done, { once: true });
+              img.addEventListener("error", done, { once: true });
+            }),
+        );
+      await Promise.race([Promise.all(pending), new Promise((done) => setTimeout(done, 10_000))]);
+      if (stop) return;
       setPrinted(true);
       window.print();
       setPrinting(null);
     }, 50);
-    return () => clearTimeout(t);
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
   }, [printing]);
 
   // "Save & Print Job Card" lands here with ?print=1: open the print dialog once.

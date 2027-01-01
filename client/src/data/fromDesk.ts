@@ -227,6 +227,7 @@ export function applyDesk(desk: Desk, notify = true) {
       due: day(o.due),
       staff: o.handler.split(" ")[0] ?? o.handler,
       photo: o.photo ? photoUrl(o.photo) : null,
+      photos: (o.photos ?? []).map(photoUrl),
       notes: o.notes,
       repeat: o.repeat,
       reason: o.reason,

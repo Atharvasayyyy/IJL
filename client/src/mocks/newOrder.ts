@@ -43,6 +43,8 @@ export interface PastOrder {
   placedAt: string;
   /** Design photo URL (null = none) */
   photo: string | null;
+  /** Extra design photo URLs (2nd to 6th) */
+  photos: string[];
 }
 
 /** Earlier orders (open and delivered) booked with this mobile, newest first. */
@@ -51,7 +53,7 @@ export function pastOrdersFor(mobile: string): PastOrder[] {
   return [...ORDERS, ...DELIVERED_ORDERS]
     .flatMap((o) => {
       const card = getJobCard(o.no);
-      return card && card.mobile === mobile ? [{ no: o.no, item: o.item, placedAt: card.placedAt, photo: card.photo }] : [];
+      return card && card.mobile === mobile ? [{ no: o.no, item: o.item, placedAt: card.placedAt, photo: card.photo, photos: card.photos ?? [] }] : [];
     })
     .sort((a, b) => b.placedAt.localeCompare(a.placedAt));
 }

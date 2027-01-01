@@ -22,6 +22,8 @@ export interface ScannedOrder {
   typeLabel: string;
   weightMg: number;
   photo: string | null;
+  /** Extra design photos (2nd to 6th) */
+  photos: string[];
   /** Stages this order goes through, ending with Delivery */
   route: StageName[];
   /** Issued and not yet received; `order.stage` is then the stage it is going to */
@@ -47,6 +49,7 @@ export function findScannedOrder(no: string): ScannedOrder | null {
     typeLabel: type.label,
     weightMg: card?.weightMg ?? 0,
     photo: card?.photo ?? null,
+    photos: card?.photos ?? [],
     // Live: the order's own route snapshot (settings may have changed since booking).
     route: live ? [...live.steps.map((s) => s.label), "Delivery"] : [...routeOf(type), "Delivery"],
     inTransit: !!live?.sent,

@@ -34,6 +34,8 @@ export interface JobCardData {
   staff: string;
   /** Design photo as data URL, null = none attached */
   photo: string | null;
+  /** Extra design photos (2nd to 6th) as URLs */
+  photos?: string[];
   /** Notes typed on New Order ("" = none) */
   notes?: string;
   /** Original order number of a linked repeat ("" = not linked) */

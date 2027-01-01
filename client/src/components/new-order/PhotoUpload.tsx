@@ -1,55 +1,70 @@
 import { useRef, useState, type DragEvent } from "react";
-import { ImagePlus } from "lucide-react";
+import { Camera, ImagePlus, LoaderCircle, Plus, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-
-const TYPES = ["image/jpeg", "image/png", "image/webp"];
-const MAX = 6_000_000; // same limit as the old app
+import { MAX_PHOTOS, PHOTO_ACCEPT, shrinkPhoto } from "@/lib/photos";
 
 export interface Photo {
   name: string;
-  /** data:image/...;base64,... — the format the old backend accepts */
+  /** data:image/jpeg;base64,… already made smaller (src/lib/photos.ts), the format the backend accepts */
   dataUrl: string;
 }
 
-const read = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
-  });
-
-/** Design Photo box: drag & drop or browse, preview, change. */
+/**
+ * Design Photos: up to 6 per order. "Take Photo" opens the phone's camera; "Gallery" picks one or
+ * more saved photos; the "+" tile adds more. Drag and drop works on a computer. The first photo is
+ * the main one (job card, lists); every photo prints on the job card.
+ */
 export function PhotoUpload({
   value,
   onChange,
   error,
   errorId,
 }: {
-  value: Photo | null;
-  onChange: (p: Photo | null) => void;
+  value: Photo[];
+  onChange: (p: Photo[]) => void;
   error?: string;
   errorId: string;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const camera = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
+  const room = MAX_PHOTOS - value.length;
 
-  const take = async (file?: File) => {
-    if (!file) return;
-    if (!TYPES.includes(file.type)) return setProblem("Use a JPEG, PNG or WebP photo.");
-    if (file.size > MAX) return setProblem("Choose a photo below 6 MB.");
-    setProblem("");
-    onChange({ name: file.name, dataUrl: await read(file) });
+  const take = async (files: File[]) => {
+    if (!files.length) return;
+    if (room <= 0) return setProblem(`An order can have up to ${MAX_PHOTOS} photos. Remove one to add another.`);
+    const chosen = files.slice(0, room);
+    setBusy(true);
+    setProblem(files.length > room ? `Only ${MAX_PHOTOS} photos fit: the first ${room} were added.` : "");
+    const added: Photo[] = [];
+    for (const f of chosen) {
+      try {
+        added.push({ name: f.name || "Camera photo", dataUrl: await shrinkPhoto(f) });
+      } catch (e) {
+        setProblem(e instanceof Error ? e.message : "This photo could not be added.");
+      }
+    }
+    setBusy(false);
+    if (added.length) onChange([...value, ...added]);
   };
 
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDrag(false);
-    void take(e.dataTransfer.files[0]);
+    void take([...e.dataTransfer.files]);
+  };
+
+  const remove = (i: number) => {
+    setProblem("");
+    onChange(value.filter((_, j) => j !== i));
   };
 
   const message = problem || error;
+  const btn =
+    "inline-flex h-11 items-center justify-center gap-gutter-xs rounded-lg border border-outline-variant bg-surface px-gutter-md text-label-lg text-on-surface hover:bg-surface-container disabled:opacity-60";
+
   return (
     <div className="flex flex-col gap-gutter-xs">
       <div
@@ -60,60 +75,103 @@ export function PhotoUpload({
         onDragLeave={() => setDrag(false)}
         onDrop={onDrop}
         className={cn(
-          "flex flex-col items-start justify-between gap-gutter-lg rounded-xl border-2 border-dashed bg-surface-container-low p-gutter-lg sm:flex-row sm:items-center",
+          "flex flex-col gap-gutter-md rounded-xl border-2 border-dashed bg-surface-container-low p-gutter-md sm:p-gutter-lg",
           drag ? "border-accent bg-accent-container/40" : message ? "border-error" : "border-outline",
         )}
       >
-        <div className="flex min-w-0 items-center gap-gutter-lg">
-          {value ? (
-            <img src={value.dataUrl} alt="Design photo preview" className="h-20 w-28 shrink-0 rounded-lg border border-outline-variant object-cover" />
-          ) : (
-            <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-lg border border-outline-variant bg-surface text-on-surface-variant">
-              <ImagePlus className="size-7" aria-hidden />
+        {value.length > 0 && (
+          <ul className="grid grid-cols-3 gap-gutter-sm sm:grid-cols-6" aria-label="Design photos">
+            {value.map((p, i) => (
+              <li key={i} className="relative aspect-square">
+                <img
+                  src={p.dataUrl}
+                  alt={`Design photo ${i + 1}${i === 0 ? " (main)" : ""}`}
+                  className="size-full rounded-lg border border-outline-variant bg-surface object-cover"
+                />
+                {i === 0 && (
+                  <span className="absolute bottom-1 left-1 rounded bg-primary/90 px-1.5 py-0.5 text-[11px] font-medium text-on-primary">Main</span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => remove(i)}
+                  aria-label={`Remove photo ${i + 1}`}
+                  className="absolute -top-2 -right-2 flex size-8 items-center justify-center rounded-full border border-outline-variant bg-surface text-on-surface shadow hover:bg-error hover:text-on-primary"
+                >
+                  <X className="size-4" aria-hidden />
+                </button>
+              </li>
+            ))}
+            {room > 0 && (
+              <li className="aspect-square">
+                <button
+                  type="button"
+                  onClick={() => gallery.current?.click()}
+                  disabled={busy}
+                  aria-label="Add more photos"
+                  className="flex size-full flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-outline bg-surface text-on-surface-variant hover:border-primary hover:text-primary disabled:opacity-60"
+                >
+                  {busy ? <LoaderCircle className="size-6 animate-spin" aria-hidden /> : <Plus className="size-7" aria-hidden />}
+                  <span className="text-label-sm">Add</span>
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+
+        <div className="flex flex-col gap-gutter-md sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-center gap-gutter-md">
+            {value.length === 0 && (
+              <div className="flex size-14 shrink-0 items-center justify-center rounded-lg border border-outline-variant bg-surface text-on-surface-variant">
+                {busy ? <LoaderCircle className="size-6 animate-spin" aria-hidden /> : <ImagePlus className="size-6" aria-hidden />}
+              </div>
+            )}
+            <div className="flex min-w-0 flex-col">
+              <span className="text-body-md text-on-surface">
+                {value.length === 0 ? "Take a photo of the design or choose from the gallery" : `${value.length} of ${MAX_PHOTOS} photos`}
+              </span>
+              <span className="text-label-sm text-on-surface-variant">
+                Up to {MAX_PHOTOS} photos · all of them print on the job card
+              </span>
+            </div>
+          </div>
+          {room > 0 && (
+            <div className="grid shrink-0 grid-cols-2 gap-gutter-sm sm:flex">
+              <button type="button" onClick={() => camera.current?.click()} disabled={busy} aria-describedby={message ? errorId : undefined} className={btn}>
+                <Camera className="size-[18px]" aria-hidden />
+                Take Photo
+              </button>
+              <button type="button" onClick={() => gallery.current?.click()} disabled={busy} className={btn}>
+                <ImagePlus className="size-[18px]" aria-hidden />
+                Gallery
+              </button>
             </div>
           )}
-          <div className="flex min-w-0 flex-col gap-gutter-xs">
-            {value && <span className="truncate text-label-lg text-on-surface">{value.name}</span>}
-            <span className="text-body-md text-on-surface-variant">
-              {value ? "Drag and drop a new design photo here, or browse files" : "Drag and drop a design photo here, or browse files"}
-            </span>
-            {value ? (
-              <span className="inline-flex items-center gap-gutter-xs self-start rounded-full bg-success-container px-gutter-sm py-gutter-xs text-label-sm text-on-success-container">
-                Ready for job card
-              </span>
-            ) : (
-              <span className="text-label-sm text-on-surface-variant">JPEG, PNG or WebP · up to 6 MB</span>
-            )}
-          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-gutter-sm">
-          {value && (
-            <button
-              type="button"
-              onClick={() => onChange(null)}
-              className="h-10 rounded-lg px-gutter-md text-label-md text-on-surface-variant hover:bg-surface-container hover:text-on-surface"
-            >
-              Remove
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            aria-describedby={message ? errorId : undefined}
-            className="h-10 rounded-lg border border-outline-variant bg-surface px-gutter-md text-label-md text-on-surface hover:bg-surface-container"
-          >
-            {value ? "Change Photo" : "Browse Files"}
-          </button>
-        </div>
+
+        {/* capture="environment" opens the back camera on phones; on a computer it opens the file picker. */}
         <input
-          ref={input}
+          ref={camera}
           type="file"
-          accept={TYPES.join(",")}
+          accept={PHOTO_ACCEPT}
+          capture="environment"
           className="sr-only"
           tabIndex={-1}
           aria-hidden
           onChange={(e) => {
-            void take(e.target.files?.[0]);
+            void take([...(e.target.files ?? [])]);
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={gallery}
+          type="file"
+          accept={PHOTO_ACCEPT}
+          multiple
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden
+          onChange={(e) => {
+            void take([...(e.target.files ?? [])]);
             e.target.value = "";
           }}
         />

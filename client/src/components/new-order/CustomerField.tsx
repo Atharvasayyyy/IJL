@@ -1,16 +1,15 @@
 import { useId, useState, type ComponentProps } from "react";
 import { BookUser, Search, UserPlus } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { pickContact } from "@/lib/contacts";
 import { CUSTOMERS } from "@/mocks/newOrder";
 import { FieldError, Required, fieldClass, labelClass } from "./styles";
 
 export type Customer = (typeof CUSTOMERS)[number];
 
-type ContactsApi = { select: (props: string[], opts?: { multiple?: boolean }) => Promise<{ name?: string[]; tel?: string[] }[]> };
-
 /**
- * Customer Name with search over existing customers (combobox), "+ Add New" and
- * "Import from Contacts" (browser Contact Picker; Android Chrome).
+ * Customer Name with search over existing customers (combobox), "+ Add New" (opens the New Customer
+ * form) and "Import from Contacts" (the phone's contact list; Chrome on Android).
  */
 export function CustomerField({
   value,
@@ -50,13 +49,11 @@ export function CustomerField({
   };
 
   const importContact = async () => {
-    const contacts = (navigator as Navigator & { contacts?: ContactsApi }).contacts;
-    if (!contacts) return onContactsUnsupported();
     try {
-      const [c] = await contacts.select(["name", "tel"], { multiple: false });
-      if (c) onContact({ name: c.name?.[0] ?? "", mobile: c.tel?.[0] ?? "" });
+      const c = await pickContact();
+      if (c) onContact(c);
     } catch {
-      /* user cancelled */
+      onContactsUnsupported();
     }
   };
 

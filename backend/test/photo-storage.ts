@@ -163,3 +163,33 @@ test(".env check names the variable, never the value", () => {
     Object.assign(process.env, saved);
   }
 });
+
+test("extra photos: up to 6 per order, and a linked repeat reuses them all", async () => {
+  const { db, a, b, photos } = await setup();
+  const no = await db.write(a, "orders.book", b, Buffer.from("photo-1"));
+  for (let i = 2; i <= 6; i++)
+    assert.equal(await db.write(a, "orders.photo", { request: randomUUID(), no }, Buffer.from("photo-" + i)), no);
+  const o = await db.get(no);
+  assert.equal(o.photos?.length, 5);
+  assert.deepEqual(await db.photo(o.photos![4]!), Buffer.from("photo-6"));
+  // A 7th photo is refused and its uploaded file is removed again.
+  await assert.rejects(db.write(a, "orders.photo", { request: randomUUID(), no }, Buffer.from("photo-7")), /up to 6 photos/);
+  assert.equal(photos.files.size, 6);
+  // The same request twice adds the photo once.
+  const other = await db.write(a, "orders.book", { ...b, request: randomUUID() }, Buffer.from("x"));
+  const again = { request: randomUUID(), no: other };
+  await db.write(a, "orders.photo", again, Buffer.from("y"));
+  await db.write(a, "orders.photo", again, Buffer.from("y"));
+  assert.equal((await db.get(other)).photos?.length, 1);
+  // A linked repeat without a new photo keeps all 6; with a new photo it has only that one.
+  const rb = { ...b, kind: "Repeat", reason: "Second piece", repeat: no };
+  const r1 = await db.get(await db.write(a, "orders.book", { ...rb, request: randomUUID() }, null));
+  assert.equal(r1.photo, o.photo);
+  assert.deepEqual(r1.photos, o.photos);
+  const r2 = await db.get(await db.write(a, "orders.book", { ...rb, request: randomUUID() }, Buffer.from("new")));
+  assert.equal(r2.photos, undefined);
+  // Workshop staff cannot add photos.
+  await db.account({ name: "Bench", mobile: "0000000009", role: "Workshop", pass: randomUUID() }, "");
+  const w = (await db.users()).find((u) => u.role === "Workshop")!;
+  await assert.rejects(db.write(w, "orders.photo", { request: randomUUID(), no: other }, Buffer.from("z")), /Access denied/);
+});

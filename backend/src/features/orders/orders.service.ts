@@ -70,12 +70,18 @@ export async function bookOrder(
 
   // Photo: new upload, or the photo of the order being repeated.
   let photo = "";
+  /** Extra photos (2nd to 6th): a linked repeat without a new photo reuses all of the original's. */
+  let photos: string[] = [];
   if (raw.repeat) {
     const prior = await getOrder(db, label.parse(raw.repeat));
     if (prior.customer !== customer || raw.kind !== "Repeat") throw Error("Check repeat order and customer");
     photo = prior.photo;
+    photos = prior.photos ?? [];
   }
-  if (jpg) photo = await storePhoto(db, jpg);
+  if (jpg) {
+    photo = await storePhoto(db, jpg);
+    photos = [];
+  }
   if (!photo) throw Error("A design photo is required");
 
   // Check the booking before taking a number: a sequence number is not given back when the
@@ -90,8 +96,28 @@ export async function bookOrder(
   const seq = Number(row!.seq);
   const no = "JW" + (24000 + seq);
   const o = makeOrder(settings, fields, no, actor, at);
+  if (photos.length) o.photos = photos;
   await db.run("update jobs set no=?,body=? where seq=?", [no, JSON.stringify(o), seq]);
   return no;
+}
+
+/** Most design photos one order can have (the first one plus 5 extra). */
+export const MAX_PHOTOS = 6;
+
+/**
+ * Add another design photo to an order ("orders.photo"), up to MAX_PHOTOS in all.
+ * The form books the order with its first photo, then sends each extra photo on its own:
+ * one request per photo stays well under the hosting limit on request size.
+ */
+export async function addOrderPhoto(db: Db, raw: Record<string, unknown>, jpg: PhotoInput | null, actor: string) {
+  if (!jpg) throw Error("Add a design photo");
+  const o = await getOrder(db, label.parse(raw.no));
+  const photos = o.photos ?? [];
+  if (1 + photos.length >= MAX_PHOTOS) throw Error(`An order can have up to ${MAX_PHOTOS} photos`);
+  o.photos = [...photos, await storePhoto(db, jpg)];
+  o.history.push({ at: now(), actor, action: "Photo added", detail: `Photo ${1 + o.photos.length} of ${MAX_PHOTOS}` });
+  await saveOrder(db, o);
+  return o.no;
 }
 
 /**

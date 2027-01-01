@@ -19,7 +19,7 @@ import {
 import { useSession } from "@/auth/useSession";
 import { StagePill, StatusBadge, useToast } from "@/components/ui";
 import { OrderActionDialog } from "@/components/orders/OrderActionDialog";
-import { DesignPhoto } from "@/components/orders/DesignPhoto";
+import { DesignPhoto, MorePhotos } from "@/components/orders/DesignPhoto";
 import type { MoveOp, MoveOrderInput } from "@/api";
 import { fullOrder, undoIssue } from "@/data/moves";
 import { useOrderLink } from "@/hooks/useOrderLink";
@@ -403,6 +403,7 @@ export function ScanPage() {
                   </span>
                 </div>
               </div>
+              <MorePhotos photos={scan.photos} orderNo={scan.order.no} />
 
               <div className="grid grid-cols-2 gap-gutter-md rounded-lg border border-outline-variant bg-surface-container-low p-gutter-md">
                 <div className="flex flex-col gap-gutter-xs">

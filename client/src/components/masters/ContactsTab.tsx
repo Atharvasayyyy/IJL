@@ -3,6 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useToast } from "@/components/ui";
+import { ContactPickButton } from "@/components/ContactPickButton";
 import { FieldError, Required, fieldClass, labelClass } from "@/components/new-order/styles";
 import { cn } from "@/lib/cn";
 import { ORDERS } from "@/mocks/dashboard";
@@ -149,8 +150,16 @@ function ContactDialog({
     register,
     handleSubmit,
     setError,
+    setValue,
+    getValues,
     formState: { errors },
   } = useForm<Form>({ resolver: zodResolver(schema), values: defaults });
+
+  // From the phone's contact list: fills the mobile, and the name when it is still empty.
+  const fromContacts = (c: { name: string; mobile: string }) => {
+    if (c.name && !getValues("name").trim()) setValue("name", c.name, { shouldValidate: true, shouldDirty: true });
+    if (c.mobile) setValue("mobile", mobileText(c.mobile), { shouldValidate: true, shouldDirty: true });
+  };
 
   const submit = handleSubmit(async (v) => {
     const mobile = normalizeMobile(v.mobile);
@@ -181,6 +190,7 @@ function ContactDialog({
   return (
     <Dialog open={!!editing} onClose={onClose} title={`${current ? "Edit" : "Add"} ${kind}`}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-gutter-md p-gutter-xl">
+        <ContactPickButton onPick={fromContacts} />
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="m-name" className={labelClass}>
             Name

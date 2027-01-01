@@ -48,6 +48,8 @@ export function makeOrder(s: Settings, body: unknown, no: string, actor: string,
     history: [
       { at, actor, action: "Booked", detail: promise + (fields.reason ? " · " + fields.reason : "") },
     ],
+    /** Extra design photo ids (2nd to 6th), added by "orders.photo"; `photo` is the first */
+    photos: undefined as string[] | undefined,
   };
 }
 

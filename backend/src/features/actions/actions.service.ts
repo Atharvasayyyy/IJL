@@ -11,7 +11,7 @@ import { z } from "zod";
 import { atomic, type Db } from "../../shared/database.ts";
 import { logAction } from "../audit/audit.service.ts";
 import { saveDirectoryEntry } from "../directory/directory.service.ts";
-import { bookOrder, moveOrder } from "../orders/orders.service.ts";
+import { addOrderPhoto, bookOrder, moveOrder } from "../orders/orders.service.ts";
 import type { PhotoInput } from "../photos/photos.service.ts";
 import { saveSettings } from "../settings/settings.service.ts";
 import type { Role, User } from "../users/users.schema.ts";
@@ -25,6 +25,7 @@ type Action = {
 
 export const ACTIONS: Record<string, Action> = {
   "orders.book": { roles: ["Admin", "Counter"], run: (db, u, b, jpg) => bookOrder(db, b, jpg, u.name) },
+  "orders.photo": { roles: ["Admin", "Counter"], run: (db, u, b, jpg) => addOrderPhoto(db, b, jpg, u.name) },
   "orders.move": { roles: ["Admin", "Counter", "Workshop"], run: (db, u, b) => moveOrder(db, b, u) },
   "settings.save": {
     roles: ["Admin"],

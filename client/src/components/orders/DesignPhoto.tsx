@@ -101,3 +101,17 @@ function FullScreenPhoto({ src, orderNo, onClose }: { src: string; orderNo: stri
     document.body,
   );
 }
+
+/** The extra design photos (2nd to 6th) as a row of small thumbnails; each opens full screen. */
+export function MorePhotos({ photos, orderNo, className }: { photos: string[]; orderNo: string; className?: string }) {
+  if (!photos.length) return null;
+  return (
+    <ul className={cn("flex flex-wrap gap-gutter-sm", className)} aria-label={`More design photos of ${orderNo}`}>
+      {photos.map((src) => (
+        <li key={src} className="size-16 sm:size-20">
+          <DesignPhoto src={src} orderNo={orderNo} />
+        </li>
+      ))}
+    </ul>
+  );
+}
